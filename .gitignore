@@ -1,0 +1,6 @@
+# login of the web user (created by: python3 app.py --setup)
+web_user.cnf
+
+__pycache__/
+.DS_Store
+backup_before_add_data.sql
