@@ -1,0 +1,66 @@
+<!doctype html>
+{# layout of all pages, the other templates extend it #}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} - LIMS Patient Results</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="{{ url_for('static', filename='style.css') }}" rel="stylesheet">
+</head>
+<body>
+
+<header class="masthead">
+  <div class="wrap">
+    <a class="brand" href="{{ url_for('home') }}">LIMS Patient Results</a>
+    <nav>
+      {# request.endpoint is the name of the Flask function that answers this page #}
+      {% for endpoint, text in [("home", "Home")] %}
+        <a href="{{ url_for(endpoint) }}" {% if request.endpoint == endpoint %}class="active"{% endif %}>{{ text }}</a>
+      {% endfor %}
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  {% block content %}{% endblock %}
+</main>
+
+{# box "Behind this page" with the SQL queries of the page #}
+{% if show_trace %}
+<div class="wrap">
+  <details class="trace">
+    <summary>Behind this page: the SQL queries</summary>
+    <div class="row g-4">
+      <div class="col-12">
+        <h3>Backend: Flask and MySQL</h3>
+        {% set queries = sql_queries() %}
+        <p>
+          The browser asked for <code>{{ request.path }}</code>. Flask called the Python function
+          <code>{{ request.endpoint }}()</code>, ran <strong>{{ queries|length }}</strong>
+          SQL {{ "query" if queries|length == 1 else "queries" }} and filled the template with the rows.
+        </p>
+        <ol>
+          {% for q in queries %}
+            <li>
+              <pre>{{ q.sql }}</pre>
+              {% if q.params %}values for %s: <code>{{ q.params|join(", ") }}</code>, {% endif %}
+              {{ q.rows }} {{ "row" if q.rows == 1 else "rows" }}, {{ q.ms }} ms
+            </li>
+          {% endfor %}
+        </ol>
+      </div>
+    </div>
+  </details>
+</div>
+{% endif %}
+
+<footer class="wrap">
+  Data from the LIMS database, with reference data from LOINC, UniProt, ChEBI and ICD-10.
+  All patients are test data.
+</footer>
+
+{% block scripts %}{% endblock %}
+</body>
+</html>

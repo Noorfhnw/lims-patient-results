@@ -2,19 +2,18 @@
 # Adds test data to my LIMS database so that the website has more to show:
 # diagnoses and more patients with lab orders.
 #
-# python3 add_data.py       connects as MySQL root, asks for the password if one is needed
+# python3 add_data.py       connects as MySQL root, like app.py --setup
+# python3 app.py --setup    afterwards, so that the web user can read the new tables
+# python3 app.py --dump     writes the new dump
 #
 # The script runs only once, it stops if the table diagnoses already has rows.
 # All patients are invented. random.seed gives the same data every time.
 
-import getpass
 import random
 import sys
 from datetime import date, datetime, timedelta
 
-import mysql.connector
-
-DATABASE = "Laboratory_Information_Management_System"
+from app import admin_connection
 
 random.seed(2026)
 LAST_DAY = datetime(2026, 11, 27, 18, 0)  # no order after this day
@@ -103,17 +102,6 @@ FAMILY_NAMES = ["Hofmann", "Bachmann", "Lüthi", "Kunz", "Frey", "Ammann", "Bier
 
 
 # ---------- helpers ----------
-
-def admin_connection():
-    # connect as MySQL root, asks for the password only if one is needed
-    try:
-        return mysql.connector.connect(host="localhost", user="root", password="", database=DATABASE)
-    except mysql.connector.Error as error:
-        if error.errno != 1045:  # 1045 = access denied, a password is needed
-            raise
-        password = getpass.getpass("MySQL root password: ")
-        return mysql.connector.connect(host="localhost", user="root", password=password, database=DATABASE)
-
 
 def insert(cursor, table, row):
     # INSERT one row (dictionary column -> value), returns the new ID

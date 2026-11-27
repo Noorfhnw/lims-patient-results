@@ -46,3 +46,23 @@ another computer with:
 ```bash
 mysql -u root < lims_dump.sql
 ```
+
+## Run the website
+
+The backend is `app.py` (Flask). It reads the database with the read-only user `report_user`.
+Create this user once, as MySQL root:
+
+```bash
+python3 app.py --setup
+```
+
+Then start the website and open <http://127.0.0.1:5002>:
+
+```bash
+python3 app.py
+```
+
+`python3 app.py --dump` writes `lims_dump.sql` again.
+
+So far there is only the home page: the numbers of the database entries and the tables of all
+diagnoses and patients.
