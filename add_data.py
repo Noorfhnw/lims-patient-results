@@ -1,0 +1,373 @@
+#!/usr/bin/env python3
+# Adds test data to my LIMS database so that the website has more to show:
+# diagnoses and more patients with lab orders.
+#
+# python3 add_data.py       connects as MySQL root, asks for the password if one is needed
+#
+# The script runs only once, it stops if the table diagnoses already has rows.
+# All patients are invented. random.seed gives the same data every time.
+
+import getpass
+import random
+import sys
+from datetime import date, datetime, timedelta
+
+import mysql.connector
+
+DATABASE = "Laboratory_Information_Management_System"
+
+random.seed(2026)
+LAST_DAY = datetime(2026, 11, 27, 18, 0)  # no order after this day
+
+# ---------- reference data ----------
+
+# analysis code: (lower limit, upper limit, decimals, instruments)
+# limits from the analysis catalog (Week7_ETL). Iron had none: 10 - 30 µmol/L
+ANALYSES = {
+    "GLU":   (3.9, 6.1, 1, [1, 2]),   "CREA":  (50, 110, 0, [1, 2]),   "NA":   (135, 145, 0, [1, 2]),
+    "K":     (3.5, 5.1, 1, [1, 2]),   "CRP":   (0, 5, 1, [1, 2]),      "ALT":  (0, 45, 0, [1, 2]),
+    "TSH":   (0.27, 4.2, 2, [3]),     "TROP":  (0, 14, 0, [3]),        "HGB":  (120, 170, 0, [4, 5]),
+    "WBC":   (4.0, 10.0, 1, [4, 5]),  "PLT":   (150, 400, 0, [4, 5]),  "HBA1C": (4.0, 6.0, 1, [1]),
+    "INR":   (0.8, 1.2, 2, [6]),      "DDIM":  (0, 0.5, 2, [6]),       "UPROT": (0, 150, 0, [1, 2]),
+    "FE":    (10, 30, 1, [1, 2]),
+}
+
+# one entry per diagnosis
+# tests: (from, to) = abnormal value at the first order, None = normal
+# course: "better" = values go back to normal, "stable" = values stay abnormal (chronic)
+# acute: True = several orders in a few days, False = one order every few weeks
+DIAGNOSES = [
+    {"code": "A41", "name": "Other sepsis", "chapter": "Certain infectious and parasitic diseases",
+     "department": "Emergency Medicine", "age": (55, 90), "patients": 2, "acute": True, "course": "better",
+     "tests": {"CRP": (140, 320), "WBC": (14, 26), "PLT": (70, 140), "CREA": (120, 240), "NA": None}},
+    {"code": "D50", "name": "Iron deficiency anaemia", "chapter": "Diseases of the blood and blood-forming organs",
+     "department": "Hematology", "age": (18, 55), "patients": 3, "acute": False, "course": "better",
+     "tests": {"HGB": (78, 112), "FE": (2.5, 8.5), "PLT": None, "WBC": None}},
+    {"code": "D69", "name": "Purpura and other haemorrhagic conditions",
+     "chapter": "Diseases of the blood and blood-forming organs",
+     "department": "Hematology", "age": (30, 80), "patients": 2, "acute": False, "course": "better",
+     "tests": {"PLT": (25, 110), "HGB": None, "WBC": None, "INR": None}},
+    {"code": "E03", "name": "Other hypothyroidism", "chapter": "Endocrine, nutritional and metabolic diseases",
+     "department": "Endocrinology", "age": (30, 80), "patients": 3, "acute": False, "course": "better",
+     "tests": {"TSH": (5.5, 18.0), "CREA": None, "HGB": None}},
+    {"code": "E05", "name": "Thyrotoxicosis [hyperthyroidism]", "chapter": "Endocrine, nutritional and metabolic diseases",
+     "department": "Endocrinology", "age": (25, 65), "patients": 2, "acute": False, "course": "better",
+     "tests": {"TSH": (0.01, 0.15), "ALT": None, "HGB": None}},
+    {"code": "E11", "name": "Type 2 diabetes mellitus", "chapter": "Endocrine, nutritional and metabolic diseases",
+     "department": "Endocrinology", "age": (45, 85), "patients": 5, "acute": False, "course": "better",
+     "tests": {"GLU": (7.5, 14.0), "HBA1C": (7.2, 10.8), "CREA": None, "UPROT": None}},
+    {"code": "E87", "name": "Other disorders of fluid, electrolyte and acid-base balance",
+     "chapter": "Endocrine, nutritional and metabolic diseases",
+     "department": "Internal Medicine", "age": (60, 92), "patients": 2, "acute": True, "course": "better",
+     "tests": {"NA": (121, 132), "K": (2.7, 3.3), "CREA": None, "GLU": None}},
+    {"code": "I21", "name": "Acute myocardial infarction", "chapter": "Diseases of the circulatory system",
+     "department": "Cardiology", "age": (50, 88), "patients": 3, "acute": True, "course": "better",
+     "tests": {"TROP": (45, 900), "CRP": (6, 30), "GLU": None, "CREA": None, "K": None}},
+    {"code": "I26", "name": "Pulmonary embolism", "chapter": "Diseases of the circulatory system",
+     "department": "Emergency Medicine", "age": (35, 85), "patients": 2, "acute": True, "course": "better",
+     "tests": {"DDIM": (1.2, 6.5), "TROP": (15, 60), "CRP": (8, 60), "INR": None}},
+    {"code": "I48", "name": "Atrial fibrillation and flutter", "chapter": "Diseases of the circulatory system",
+     "department": "Cardiology", "age": (60, 90), "patients": 3, "acute": False, "course": "stable",
+     "tests": {"INR": (1.9, 3.6), "K": None, "TSH": None, "CREA": None}},
+    {"code": "J18", "name": "Pneumonia, organism unspecified", "chapter": "Diseases of the respiratory system",
+     "department": "Internal Medicine", "age": (40, 90), "patients": 3, "acute": True, "course": "better",
+     "tests": {"CRP": (60, 210), "WBC": (11, 19), "NA": None, "CREA": None}},
+    {"code": "K76", "name": "Other diseases of liver", "chapter": "Diseases of the digestive system",
+     "department": "Internal Medicine", "age": (35, 70), "patients": 2, "acute": False, "course": "better",
+     "tests": {"ALT": (65, 190), "GLU": None, "PLT": None, "CRP": None}},
+    {"code": "N18", "name": "Chronic kidney disease", "chapter": "Diseases of the genitourinary system",
+     "department": "Nephrology", "age": (55, 90), "patients": 4, "acute": False, "course": "stable",
+     "tests": {"CREA": (140, 420), "K": (5.3, 6.2), "HGB": (88, 115), "UPROT": (220, 900), "NA": None}},
+    {"code": "Z00", "name": "General examination of persons without complaint",
+     "chapter": "Factors influencing health status and contact with health services",
+     "department": "Internal Medicine", "age": (20, 70), "patients": 4, "acute": False, "course": "better",
+     "tests": {"GLU": None, "CREA": None, "ALT": None, "HGB": None, "WBC": None, "TSH": None}},
+]
+
+# for the old orders: the first rule that fits gives the diagnosis. (analysis, flag) -> ICD-10 code
+RULES = [("TROP", "H", "I21"), ("DDIM", "H", "I26"), ("GLU", "H", "E11"), ("HBA1C", "H", "E11"),
+         ("TSH", "H", "E03"), ("TSH", "L", "E05"), ("CREA", "H", "N18"), ("UPROT", "H", "N18"),
+         ("INR", "H", "I48"), ("HGB", "L", "D50"), ("PLT", "L", "D69"), ("CRP", "H", "J18"),
+         ("ALT", "H", "K76"), ("NA", "L", "E87"), ("K", "L", "E87")]
+# nothing abnormal: the usual diagnosis of the department
+DEPARTMENT_DEFAULT = {"Cardiology": "I48", "Nephrology": "N18", "Endocrinology": "E11", "Hematology": "D50",
+                      "Emergency Medicine": "J18", "Internal Medicine": "Z00"}
+
+MEN = ["Peter", "Daniel", "Stefan", "Urs", "Markus", "Andreas", "Christian", "Martin", "Patrick", "Michael",
+       "Bruno", "Roland", "Fabian", "Simon", "Noah", "Luca", "Walter", "Kurt", "Heinz", "Rolf"]
+WOMEN = ["Anna", "Maria", "Ursula", "Ruth", "Elisabeth", "Monika", "Sandra", "Nicole", "Claudia", "Barbara",
+         "Julia", "Sarah", "Lara", "Elena", "Verena", "Erika", "Heidi", "Silvia", "Petra", "Karin"]
+FAMILY_NAMES = ["Hofmann", "Bachmann", "Lüthi", "Kunz", "Frey", "Ammann", "Bieri", "Egli", "Hess", "Stalder",
+                "Wenger", "Zürcher", "Vogel", "Koch", "Lehmann", "Aebi", "Kaufmann", "Arnold", "Sutter",
+                "Portmann", "Christen", "Blaser", "Jost", "Rüegg", "Tanner", "Leuenberger", "Schär", "Furrer"]
+
+
+# ---------- helpers ----------
+
+def admin_connection():
+    # connect as MySQL root, asks for the password only if one is needed
+    try:
+        return mysql.connector.connect(host="localhost", user="root", password="", database=DATABASE)
+    except mysql.connector.Error as error:
+        if error.errno != 1045:  # 1045 = access denied, a password is needed
+            raise
+        password = getpass.getpass("MySQL root password: ")
+        return mysql.connector.connect(host="localhost", user="root", password=password, database=DATABASE)
+
+
+def insert(cursor, table, row):
+    # INSERT one row (dictionary column -> value), returns the new ID
+    columns = ", ".join(row)
+    marks = ", ".join(["%s"] * len(row))
+    cursor.execute(f"INSERT INTO {table} ({columns}) VALUES ({marks})", list(row.values()))
+    return cursor.lastrowid
+
+
+def minutes(start, shortest, longest):
+    # a time some minutes after start
+    return start + timedelta(minutes=random.randint(shortest, longest), seconds=random.randint(0, 59))
+
+
+def normal_value(code):
+    # a value inside the reference range
+    low, high, decimals, instruments = ANALYSES[code]
+    if low == 0:  # CRP, troponin ...: healthy people have low values
+        return random.uniform(0.05 * high, 0.6 * high)
+    return random.uniform(low + 0.2 * (high - low), high - 0.2 * (high - low))
+
+
+def next_value(code, limits, previous, course):
+    # the value of an analysis at the next order of the same patient
+    if limits is None:  # normal for this diagnosis
+        return normal_value(code)
+    if previous is None:  # first order: abnormal
+        return random.uniform(limits[0], limits[1])
+    if course == "stable":  # chronic: stays abnormal
+        return min(max(previous * random.uniform(0.9, 1.12), limits[0]), limits[1])
+    target = normal_value(code)  # better: a part of the way back to normal
+    return previous + (target - previous) * random.uniform(0.3, 0.6)
+
+
+def as_text(code, value):
+    # the value as the instrument writes it
+    if code == "CRP" and value < 0.6:
+        return "<0.6"
+    if code == "TROP" and value < 3:
+        return "<3"
+    return f"{value:.{ANALYSES[code][2]}f}"
+
+
+def flag_of(code, text):
+    # N = normal, H = high, L = low
+    if text.startswith("<"):
+        return "N"
+    low, high = ANALYSES[code][0], ANALYSES[code][1]
+    if float(text) > high:
+        return "H"
+    if float(text) < low:
+        return "L"
+    return "N"
+
+
+# ---------- step 1: new tables ----------
+
+def create_tables(cursor):
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS diagnoses (
+            icd10_code      VARCHAR(10)  NOT NULL,
+            diagnosis_name  VARCHAR(150) NOT NULL,
+            chapter         VARCHAR(150) NOT NULL,
+            PRIMARY KEY (icd10_code)
+        )""")
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS order_diagnoses (
+            order_id    INT         NOT NULL,
+            icd10_code  VARCHAR(10) NOT NULL,
+            PRIMARY KEY (order_id, icd10_code),
+            CONSTRAINT fk_od_order     FOREIGN KEY (order_id)   REFERENCES lab_orders (order_id),
+            CONSTRAINT fk_od_diagnosis FOREIGN KEY (icd10_code) REFERENCES diagnoses (icd10_code)
+        )""")
+
+
+# ---------- step 2: diagnosis for the old orders ----------
+
+def diagnose_old_orders(cursor):
+    cursor.execute("""SELECT o.order_id, d.department FROM lab_orders o
+                      JOIN doctors d ON d.doctor_id = o.doctor_id ORDER BY o.order_id""")
+    orders = cursor.fetchall()
+    for order_id, department in orders:
+        cursor.execute("""
+            SELECT a.analysis_code, m.instrument_flag
+            FROM order_items oi
+            JOIN analyses a     ON a.analysis_id    = oi.analysis_id
+            JOIN measurements m ON m.order_item_id  = oi.order_item_id
+            JOIN results r      ON r.measurement_id = m.measurement_id
+            WHERE oi.order_id = %s AND r.validation_status = 'Validated'""", (order_id,))
+        found = set(cursor.fetchall())  # {("GLU", "H"), ("TSH", "N")}
+        code = DEPARTMENT_DEFAULT.get(department, "Z00")
+        for analysis, flag, diagnosis in RULES:
+            if (analysis, flag) in found:
+                code = diagnosis
+                break
+        insert(cursor, "order_diagnoses", {"order_id": order_id, "icd10_code": code})
+    return len(orders)
+
+
+# ---------- step 3: new patients with orders ----------
+
+def new_patient(cursor, diagnosis, used_names):
+    # invent a patient whose age fits the diagnosis
+    women_more_often = 0.8 if diagnosis["code"] in ("D50", "E03", "E05") else 0.5
+    sex = "female" if random.random() < women_more_often else "male"
+    while True:
+        first = random.choice(WOMEN if sex == "female" else MEN)
+        last = random.choice(FAMILY_NAMES)
+        if (first, last) not in used_names:
+            used_names.add((first, last))
+            break
+    age = random.randint(diagnosis["age"][0], diagnosis["age"][1])
+    born = date(2026 - age, 1, 1) + timedelta(days=random.randint(0, 330))
+    return insert(cursor, "patients", {"first_name": first, "last_name": last, "date_of_birth": born, "sex": sex})
+
+
+def order_times(diagnosis):
+    # when the patient comes: acute = every few hours, else every few weeks
+    if diagnosis["acute"]:
+        time = datetime(2026, 8, 10) + timedelta(days=random.randint(0, 100), hours=random.randint(0, 23),
+                                                 minutes=random.randint(0, 59))
+        gaps = [timedelta(hours=random.randint(8, 36)) for visit in range(random.randint(2, 4))]
+    elif diagnosis["code"] == "Z00":  # healthy: one or two check-ups
+        time = datetime(2026, 8, 3) + timedelta(days=random.randint(0, 100), hours=random.randint(7, 16),
+                                                minutes=random.randint(0, 59))
+        gaps = [timedelta(days=random.randint(20, 60)) for visit in range(random.randint(0, 1))]
+    else:
+        time = datetime(2026, 8, 3) + timedelta(days=random.randint(0, 45), hours=random.randint(7, 16),
+                                                minutes=random.randint(0, 59))
+        gaps = [timedelta(days=random.randint(12, 30), minutes=random.randint(-90, 90))
+                for visit in range(random.randint(3, 6))]
+    times = [time]
+    for gap in gaps:
+        time = time + gap
+        if time <= LAST_DAY:
+            times.append(time)
+    return times
+
+
+def add_order(cursor, patient_id, diagnosis, time, first_order, previous, lookup, barcodes):
+    # one lab order: order -> order items -> samples -> measurements -> results -> transmissions
+    priority = "Routine"
+    if diagnosis["acute"]:
+        priority = random.choice(["STAT", "Urgent"]) if first_order else random.choice(["Urgent", "Routine"])
+    order_id = insert(cursor, "lab_orders", {
+        "patient_id": patient_id, "doctor_id": random.choice(lookup["doctors"][diagnosis["department"]]),
+        "order_time": time, "priority": priority, "status": "Completed"})
+    insert(cursor, "order_diagnoses", {"order_id": order_id, "icd10_code": diagnosis["code"]})
+
+    # the important analyses always, the normal ones not at every follow-up
+    codes = [code for code, limits in diagnosis["tests"].items()
+             if limits is not None or first_order or random.random() < 0.6]
+
+    samples = {}  # material -> (sample_id, time the sample arrived in the lab)
+    results = 0
+    for code in codes:
+        analysis_id, material = lookup["analyses"][code]
+        item_id = insert(cursor, "order_items", {"order_id": order_id, "analysis_id": analysis_id,
+                                                 "status": "Validated"})
+        if material not in samples:              # one tube per material
+            collected = minutes(time, 15, 45)
+            received = minutes(collected, 20, 55)
+            day = f"{collected:%y%m%d}"
+            barcodes[day] = barcodes.get(day, 0) + 1
+            sample_id = insert(cursor, "samples", {
+                "order_id": order_id, "sample_barcode": f"S{day}{barcodes[day]:04d}", "material": material,
+                "collection_time": collected, "received_time": received, "sample_status": "Received"})
+            samples[material] = (sample_id, received)
+        sample_id, received = samples[material]
+
+        value = next_value(code, diagnosis["tests"][code], previous.get(code), diagnosis["course"])
+        previous[code] = value
+        text = as_text(code, value)
+        measured = minutes(received, 20, 150)
+        measurement_id = insert(cursor, "measurements", {
+            "order_item_id": item_id, "sample_id": sample_id, "instrument_id": random.choice(ANALYSES[code][3]),
+            "measured_value": text, "measurement_time": measured, "instrument_flag": flag_of(code, text)})
+
+        comment = None
+        if not first_order and random.random() < 0.12:
+            comment = random.choice(["Delta-Check ok", "Vorwert vergleichbar"])
+        validated = minutes(measured, 40, 180)
+        result_id = insert(cursor, "results", {
+            "measurement_id": measurement_id, "technician_id": random.choice(lookup["technicians"]),
+            "final_value": text, "validation_status": "Validated", "validation_time": validated, "comment": comment})
+
+        # the result is sent to the hospital system, sometimes also to the patient dossier
+        targets = ["HIS", "EPD"] if random.random() < 0.3 else ["HIS"]
+        for target in targets:
+            insert(cursor, "transmissions", {
+                "result_id": result_id, "target_system": target, "message_type": "ORU^R01",
+                "transmission_time": validated + timedelta(seconds=random.randint(20, 60)), "status": "Acknowledged"})
+        results += 1
+    return results
+
+
+def read_lookup(cursor):
+    # IDs that are already in the database
+    lookup = {"doctors": {}, "analyses": {}}
+    cursor.execute("SELECT doctor_id, department FROM doctors")
+    for doctor_id, department in cursor.fetchall():
+        lookup["doctors"].setdefault(department, []).append(doctor_id)
+    cursor.execute("SELECT analysis_code, analysis_id, sample_type FROM analyses")
+    for code, analysis_id, material in cursor.fetchall():
+        lookup["analyses"][code] = (analysis_id, material)
+    cursor.execute("SELECT technician_id FROM technicians")
+    lookup["technicians"] = [row[0] for row in cursor.fetchall()]
+    return lookup
+
+
+def main():
+    connection = admin_connection()
+    cursor = connection.cursor()
+    create_tables(cursor)
+
+    cursor.execute("SELECT COUNT(*) FROM diagnoses")
+    if cursor.fetchone()[0] > 0:
+        sys.exit("The diagnoses are already in the database: nothing added.")
+
+    try:
+        for diagnosis in DIAGNOSES:
+            insert(cursor, "diagnoses", {"icd10_code": diagnosis["code"], "diagnosis_name": diagnosis["name"],
+                                         "chapter": diagnosis["chapter"]})
+        old_orders = diagnose_old_orders(cursor)
+
+        lookup = read_lookup(cursor)
+        cursor.execute("SELECT first_name, last_name FROM patients")
+        used_names = set(cursor.fetchall())
+        # the last number of the sample barcodes of every day, so that the new barcodes are unique
+        cursor.execute("SELECT SUBSTRING(sample_barcode, 2, 6), MAX(SUBSTRING(sample_barcode, 8)) "
+                       "FROM samples GROUP BY 1")
+        barcodes = {day: int(number) for day, number in cursor.fetchall()}
+
+        patients = orders = results = 0
+        for diagnosis in DIAGNOSES:
+            for number in range(diagnosis["patients"]):
+                patient_id = new_patient(cursor, diagnosis, used_names)
+                patients += 1
+                previous = {}  # last value of every analysis of this patient
+                for position, time in enumerate(order_times(diagnosis)):
+                    results += add_order(cursor, patient_id, diagnosis, time, position == 0, previous,
+                                         lookup, barcodes)
+                    orders += 1
+        connection.commit()  # everything or nothing
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+    print(f"ADDED: {len(DIAGNOSES)} diagnoses, a diagnosis for {old_orders} old orders,")
+    print(f"       {patients} patients, {orders} lab orders, {results} validated results")
+    print("Next:  python3 app.py --setup   (rights of the web user on the new tables)")
+
+
+if __name__ == "__main__":
+    main()

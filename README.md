@@ -24,3 +24,25 @@ Python 3, MySQL 8 and the packages in `requirements.txt`:
 ```bash
 pip install -r requirements.txt
 ```
+
+## Database
+
+The database `Laboratory_Information_Management_System` (MySQL 8) follows a lab order from the request of
+the doctor to the validated result: patients, lab orders, order items, samples, measurements and results,
+with reference data from LOINC, UniProt and ChEBI.
+
+The website needs a diagnosis for every order, and more patients than the database had. `add_data.py`
+adds them: the tables `diagnoses` (ICD-10) and `order_diagnoses`, a diagnosis for the old orders and
+40 new test patients with lab orders and results. All patients are invented. The script connects as
+MySQL root and stops if the diagnoses are already there.
+
+```bash
+python3 add_data.py
+```
+
+`lims_dump.sql` is the dump of the database with these data (written with `mysqldump`). Load it on
+another computer with:
+
+```bash
+mysql -u root < lims_dump.sql
+```
