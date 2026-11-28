@@ -17,7 +17,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import mysql.connector
-from flask import Flask, abort, g, render_template
+from flask import Flask, abort, g, redirect, render_template, request, url_for
 
 FOLDER = Path(__file__).resolve().parent
 CREDENTIALS = FOLDER / "web_user.cnf"  # password of the web user, this file is not in git
@@ -26,6 +26,7 @@ DATABASE = "Laboratory_Information_Management_System"
 WEB_ROLE = "report_reader"
 WEB_USER = "report_user"
 PORT = 5002  # 5000 is already used on my Mac
+PAGE_SIZE = 25  # hits per page
 SHOW_TRACE = True  # show the box "Behind this page" with the SQL queries
 
 app = Flask(__name__)
@@ -143,6 +144,53 @@ def trace_for_templates():
 
 # ---------- queries ----------
 
+# all validated results with patient, analysis, doctor and technician.
+# Every result page uses this query and adds its own WHERE at the end
+RESULTS = """
+    SELECT r.result_id, r.final_value, r.comment,
+           m.instrument_flag AS flag, m.measurement_time,
+           a.analysis_code, a.analysis_name, a.unit, a.sample_type,
+           l.loinc_num,
+           p.patient_id, CONCAT(p.first_name, ' ', p.last_name) AS patient, p.sex,
+           TIMESTAMPDIFF(YEAR, p.date_of_birth, m.measurement_time) AS age,
+           o.order_id, o.priority,
+           d.department,
+           dg.icd10_code, dg.diagnosis_name AS diagnosis,
+           i.laboratory_section AS section
+    FROM results r
+    JOIN measurements m ON m.measurement_id = r.measurement_id
+    JOIN instruments i  ON i.instrument_id  = m.instrument_id
+    JOIN order_items oi ON oi.order_item_id = m.order_item_id
+    JOIN analyses a     ON a.analysis_id    = oi.analysis_id
+    JOIN lab_orders o   ON o.order_id       = oi.order_id
+    JOIN patients p     ON p.patient_id     = o.patient_id
+    LEFT JOIN doctors d ON d.doctor_id      = o.doctor_id
+    LEFT JOIN loinc_codes l ON l.analysis_id = a.analysis_id AND l.is_preferred = TRUE
+    LEFT JOIN order_diagnoses od ON od.order_id = o.order_id
+    LEFT JOIN diagnoses dg  ON dg.icd10_code = od.icd10_code
+    WHERE r.validation_status = 'Validated'
+"""
+
+
+def find_results(term="", only_abnormal=False):
+    # the search: validated results that match the term
+    sql = RESULTS
+    params = []
+    if term.isdigit():
+        sql += " AND p.patient_id = %s"
+        params.append(int(term))
+    elif term:
+        like = f"%{term}%"
+        sql += """ AND (CONCAT(p.first_name, ' ', p.last_name) LIKE %s
+                        OR a.analysis_name LIKE %s OR a.analysis_code LIKE %s
+                        OR l.loinc_num LIKE %s OR d.department LIKE %s
+                        OR dg.diagnosis_name LIKE %s OR dg.icd10_code = %s)"""
+        params += [like, like, like, like, like, like, term]
+    if only_abnormal:
+        sql += " AND m.instrument_flag IN ('H', 'L')"
+    return query(sql + " ORDER BY m.measurement_time DESC, r.result_id DESC", params)
+
+
 def statistics():
     # number of entries per table, for the home page
     return query("""
@@ -197,12 +245,55 @@ def all_diagnoses():
     """)
 
 
+# ---------- numbers for the result pages ----------
+
+def flag_counts(rows):
+    # how many results are normal (N), high (H) and low (L)
+    counts = {"N": 0, "H": 0, "L": 0}
+    for row in rows:
+        if row["flag"] in counts:
+            counts[row["flag"]] += 1
+    return counts
+
+
+def summary(rows):
+    # numbers for the sentence above the result table
+    flags = flag_counts(rows)
+    outside = flags["H"] + flags["L"]
+    return {"results": len(rows),
+            "patients": len({row["patient_id"] for row in rows}),
+            "analyses": len({row["analysis_code"] for row in rows}),
+            "outside": outside,
+            "outside_percent": round(100 * outside / len(rows)) if rows else 0}
+
+
 # ---------- pages ----------
 
 @app.route("/")
 def home():
     return render_template("home.html", stats=statistics(), patients=all_patients(),
                            diagnoses=all_diagnoses())
+
+
+@app.route("/search")
+@app.route("/search/<path:term>")
+def search(term=""):
+    # result page, examples:  /search/glucose?flag=abnormal   /search/glucose?page=2
+    typed = request.args.get("q", "").strip()
+    if typed:  # the form sends ?q=..., forward to /search/<term>
+        return redirect(url_for("search", term=typed, flag=request.args.get("flag")))
+
+    only_abnormal = request.args.get("flag") == "abnormal"
+    rows = find_results(term, only_abnormal)
+
+    # split the hits into pages of 25
+    pages = max(1, (len(rows) + PAGE_SIZE - 1) // PAGE_SIZE)
+    page = request.args.get("page", 1, type=int)
+    page = min(max(page, 1), pages)
+    first = (page - 1) * PAGE_SIZE
+    return render_template("results.html", term=term, only_abnormal=only_abnormal,
+                           rows=rows[first:first + PAGE_SIZE], first_row=first + 1,
+                           page=page, pages=pages, summary=summary(rows))
 
 
 # date formats for the templates, used like {{ order.order_time|day }}

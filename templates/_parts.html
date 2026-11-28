@@ -1,0 +1,28 @@
+{# macros that I use on more than one page #}
+
+{# flag of a result: N = normal, H = too high, L = too low #}
+{% macro flag(letter) %}
+  {% if letter == "H" %}<span class="flag flag-H">high</span>
+  {% elif letter == "L" %}<span class="flag flag-L">low</span>
+  {% elif letter == "N" %}<span class="flag flag-N">normal</span>
+  {% endif %}
+{% endmacro %}
+
+{# link to loinc.org #}
+{% macro loinc(number) %}
+  {% if number %}<a class="mono out" href="https://loinc.org/{{ number }}" target="_blank" rel="noopener">{{ number }}</a>{% endif %}
+{% endmacro %}
+
+{# search field with Go button #}
+{% macro search_form(term="", only_abnormal=False) %}
+  <form class="search" action="{{ url_for('search') }}" method="get" role="search">
+    <label class="prompt" for="q">search&gt;</label>
+    <input id="q" name="q" type="search" value="{{ term }}" autocomplete="off"
+           placeholder="patient, analysis, diagnosis, LOINC number or department">
+    <label class="only">
+      <input type="checkbox" name="flag" value="abnormal" {% if only_abnormal %}checked{% endif %}>
+      outside range only
+    </label>
+    <button type="submit">Go</button>
+  </form>
+{% endmacro %}

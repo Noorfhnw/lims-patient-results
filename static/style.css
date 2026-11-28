@@ -52,6 +52,19 @@ a:hover { color: var(--navy); }
 .block-head p   { color: var(--muted); font-size: .9rem; margin: 2px 0 0; }
 .block > :last-child { padding: 16px; }
 .block h3       { font-size: .9rem; font-weight: 600; color: var(--muted); margin: 0 0 6px; }
+/* search */
+.search         { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+.search .prompt { display: none; }
+.search input[type=search] { flex: 1 1 240px; min-width: 0; border: 1px solid #adb5bd; border-radius: 4px;
+                  background: #fff; font-size: 1rem; padding: 7px 10px; color: var(--text); }
+.search input[type=search]:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+.search .only   { font-size: .9rem; color: var(--muted); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.search button  { background: var(--primary); color: #fff; border: 0; border-radius: 4px; font-weight: 600;
+                  padding: 8px 22px; cursor: pointer; }
+.search button:hover, .search button:focus-visible { background: var(--navy); }
+.examples       { font-size: .9rem; color: var(--muted); }
+.examples a     { margin-right: 10px; }
+
 /* tables */
 table.report    { width: 100%; border-collapse: collapse; margin-bottom: 0; }
 table.report th { font-size: .85rem; font-weight: 600; background: var(--head); border-bottom: 2px solid var(--line);
@@ -71,6 +84,13 @@ table.report .nowrap { white-space: nowrap; }
 .flag-N         { color: #495057; background: #e9ecef; }
 .flag-H         { color: #a71d2a; background: #f8d7da; }
 .flag-L         { color: #0a53be; background: #cfe2ff; }
+
+/* pager of the search hits */
+.pager          { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 14px; font-size: .9rem; }
+.pager a, .pager span { padding: 3px 10px; border: 1px solid var(--line); border-radius: 4px; text-decoration: none; background: #fff; }
+.pager a:hover  { border-color: var(--primary); }
+.pager .current { background: var(--primary); color: #fff; border-color: var(--primary); }
+.pager .info    { border: 0; background: none; color: var(--muted); padding-left: 0; }
 
 /* box "Behind this page" */
 .trace          { margin-top: 24px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }

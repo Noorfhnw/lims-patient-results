@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_parts.html" as parts %}
 {% block title %}Home{% endblock %}
 
 {% block content %}
@@ -23,6 +24,27 @@
       <div class="value">{{ value }}</div>
     </div>
   {% endfor %}
+</section>
+
+<!-- search -->
+<section class="block">
+  <div class="block-head">
+    <h2>Search</h2>
+  </div>
+  <div>
+    {{ parts.search_form() }}
+    <p class="examples">
+      Examples:
+      <a href="{{ url_for('search', term='Müller') }}">Müller</a>
+      <a href="{{ url_for('search', term='glucose') }}">glucose</a>
+      <a href="{{ url_for('search', term='diabetes') }}">diabetes</a>
+      <a href="{{ url_for('search', term='I21') }}">I21</a>
+      <a href="{{ url_for('search', term='TROP') }}">TROP</a>
+      <a href="{{ url_for('search', term='718-7') }}">718-7</a>
+      <a href="{{ url_for('search', term='Cardiology') }}">Cardiology</a>
+      <a href="{{ url_for('search') }}">all results</a>
+    </p>
+  </div>
 </section>
 
 <!-- table for browsing: all diagnoses -->

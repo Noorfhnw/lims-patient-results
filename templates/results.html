@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts %}
+{% block title %}{% if term %}Results for {{ term }}{% else %}All results{% endif %}{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="crumbs"><a href="{{ url_for('home') }}">Home</a> / Results</div>
+  <h1>
+    {% if term %}Results for "{{ term }}"{% else %}All validated results{% endif %}
+  </h1>
+  {{ parts.search_form(term, only_abnormal) }}
+  {% if summary.results %}
+    <p>
+      <strong>{{ summary.results }}</strong> {{ "result" if summary.results == 1 else "results" }}
+      of <strong>{{ summary.patients }}</strong> {{ "patient" if summary.patients == 1 else "patients" }}
+      in <strong>{{ summary.analyses }}</strong> {{ "analysis" if summary.analyses == 1 else "analyses" }}.
+      {% if not only_abnormal %}
+        {{ summary.outside }} of them ({{ summary.outside_percent }} %) are outside the reference range.
+      {% else %}
+        Only results outside the reference range are shown.
+      {% endif %}
+    </p>
+  {% endif %}
+</section>
+
+{% if not summary.results %}
+  <div class="empty">
+    Nothing found{% if term %} for "{{ term }}"{% endif %}{% if only_abnormal %} outside the reference range{% endif %}.
+    Search for a patient name, a patient ID, an analysis, a diagnosis, a LOINC number or a department.
+  </div>
+{% else %}
+
+<!-- result table -->
+<section class="block">
+  <div class="block-head">
+    <h2>Search hits</h2>
+  </div>
+  <div>
+    <p class="muted">Hits {{ first_row }} to {{ first_row + rows|length - 1 }} of {{ summary.results }}, newest first.</p>
+    <div class="table-responsive">
+      <table class="report">
+        <thead><tr>
+          <th>Measured</th><th>Patient</th><th>Analysis</th><th class="num">Result</th><th>Flag</th>
+          <th class="hide-narrow">Diagnosis</th><th>LOINC</th>
+        </tr></thead>
+        <tbody>
+          {% for r in rows %}
+            <tr>
+              <td class="mono nowrap">{{ r.measurement_time|day }}</td>
+              <td>{{ r.patient }}</td>
+              <td>{{ r.analysis_name }}</td>
+              <td class="num"><span class="value">{{ r.final_value }}</span> <span class="unit">{{ r.unit }}</span></td>
+              <td>{{ parts.flag(r.flag) }}</td>
+              <td class="hide-narrow">
+                {% if r.icd10_code %}
+                  <span class="mono">{{ r.icd10_code }}</span>
+                  <span class="muted">{{ r.diagnosis|truncate(26) }}</span>
+                {% endif %}
+              </td>
+              <td>{{ parts.loinc(r.loinc_num) }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {# links to the other pages #}
+    {% if pages > 1 %}
+      {% set flag = "abnormal" if only_abnormal else None %}
+      <nav class="pager" aria-label="Pages of the search hits">
+        <span class="info">Page</span>
+        {% for number in range(1, pages + 1) %}
+          {% if number == page %}
+            <span class="current" aria-current="page">{{ number }}</span>
+          {% else %}
+            <a href="{{ url_for('search', term=term or None, flag=flag, page=number) }}">{{ number }}</a>
+          {% endif %}
+        {% endfor %}
+        {% if page < pages %}
+          <a href="{{ url_for('search', term=term or None, flag=flag, page=page + 1) }}">next</a>
+        {% endif %}
+      </nav>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+

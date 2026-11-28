@@ -64,5 +64,5 @@ python3 app.py
 
 `python3 app.py --dump` writes `lims_dump.sql` again.
 
-So far there is only the home page: the numbers of the database entries and the tables of all
-diagnoses and patients.
+So far: the home page and the search. The result page shows the hits in pages of 25, for example
+<http://127.0.0.1:5002/search/glucose>.
