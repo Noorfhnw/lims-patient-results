@@ -65,6 +65,14 @@ a:hover { color: var(--navy); }
 .examples       { font-size: .9rem; color: var(--muted); }
 .examples a     { margin-right: 10px; }
 
+/* selection above a chart or a table */
+.toolbar        { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 12px; font-size: .9rem; }
+.toolbar label  { font-weight: 600; }
+.toolbar label.only { font-weight: 400; display: flex; align-items: center; gap: 6px; }
+.toolbar select { font-size: .95rem; color: var(--text); background: #fff; border: 1px solid #adb5bd;
+                  border-radius: 4px; padding: 4px 8px; max-width: 100%; }
+.toolbar select:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
 /* tables */
 table.report    { width: 100%; border-collapse: collapse; margin-bottom: 0; }
 table.report th { font-size: .85rem; font-weight: 600; background: var(--head); border-bottom: 2px solid var(--line);
@@ -84,6 +92,76 @@ table.report .nowrap { white-space: nowrap; }
 .flag-N         { color: #495057; background: #e9ecef; }
 .flag-H         { color: #a71d2a; background: #f8d7da; }
 .flag-L         { color: #0a53be; background: #cfe2ff; }
+
+.tube           { color: var(--muted); white-space: nowrap; }
+
+.tag            { font-size: .7rem; font-weight: 600; border: 1px solid var(--primary); color: var(--primary);
+                  border-radius: 10px; padding: 0 7px; margin-left: 6px; white-space: nowrap; }
+.tag.stat       { border-color: var(--high); color: #a71d2a; }
+
+/* header box of an analysis or a diagnosis */
+.specimen       { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--primary); border-radius: 6px; }
+.specimen-top   { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; padding: 12px 16px;
+                  border-bottom: 1px solid var(--line); }
+.specimen-top h1 { font-size: 1.6rem; font-weight: 600; margin: 0; }
+.specimen-top .code { font-size: 1.1rem; color: var(--muted); }
+.specimen-body  { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px 24px; padding: 12px 16px; }
+.specimen-body .v { font-size: 1.05rem; }
+.specimen-foot  { padding: 8px 16px; border-top: 1px solid var(--line); font-size: .9rem; color: var(--muted); }
+
+/* patient page: bar with the patient on top */
+.patient-bar    { background: var(--navy); color: #fff; padding: 12px 16px; border-radius: 6px; }
+.patient-bar .who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 22px; }
+.patient-bar h1 { font-size: 1.5rem; font-weight: 600; margin: 0; }
+.patient-bar .pid { font-weight: 600; margin-left: auto; }
+.patient-bar .counts { display: flex; flex-wrap: wrap; gap: 2px 22px; margin-top: 8px; padding-top: 8px;
+                  border-top: 1px solid rgba(255, 255, 255, .25); font-size: .9rem; color: #dbe5f0; }
+.patient-bar .counts b { color: #fff; }
+.patient-bar .counts a { color: #dbe5f0; }
+.patient-bar .counts a:hover { color: #fff; }
+
+.workspace      { padding: 18px 0 4px; }
+.pane           { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; }
+.pane-head h2   { font-size: 1.1rem; font-weight: 600; margin: 0 0 2px; }
+.pane-head p    { color: var(--muted); font-size: .9rem; margin: 0 0 10px; }
+
+/* cumulative report: one line per analysis, one column per lab order */
+table.cumulative { width: 100%; border-collapse: collapse; background: var(--card); font-size: .9rem; }
+table.cumulative th, table.cumulative td { border: 1px solid var(--line); padding: 4px 9px; }
+table.cumulative thead th { font-size: .8rem; font-weight: 600; line-height: 1.35; background: var(--head);
+                  border-bottom: 2px solid #adb5bd; vertical-align: bottom; white-space: nowrap; }
+table.cumulative thead .time { font-weight: 400; color: var(--muted); }
+table.cumulative thead .tag { margin-left: 0; }
+table.cumulative .group th { font-size: .8rem; font-weight: 700; color: var(--navy); background: #dfe7f1; }
+table.cumulative .line th { font-weight: 400; }
+table.cumulative .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+table.cumulative td.high { color: #a71d2a; font-weight: 700; background: #f8d7da; }
+table.cumulative td.low  { color: #0a53be; font-weight: 700; background: #cfe2ff; }
+table.cumulative td[title] { text-decoration: underline dotted; cursor: help; }   /* the result has a comment */
+.legend         { font-size: .85rem; color: var(--muted); margin: 8px 0 0; }
+.legend .high   { color: #a71d2a; font-weight: 600; }
+.legend .low    { color: #0a53be; font-weight: 600; margin-left: 8px; }
+
+/* one lab order on the patient page */
+.order          { margin-bottom: 22px; }
+.order:last-child { margin-bottom: 0; }
+.order-head     { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding-bottom: 6px; }
+.order-head .code { font-size: 1rem; color: var(--text); }
+.order-head span { font-size: .9rem; color: var(--muted); }
+
+/* lists of external entries */
+.entries        { list-style: none; margin: 0 0 16px; padding: 0; }
+.block > ul.entries { margin: 0; }
+.entries li     { padding: 7px 0; border-bottom: 1px solid var(--line); }
+.entries li:last-child { border-bottom: 0; }
+.entries .more  { display: block; font-size: .9rem; color: var(--muted); max-width: 80ch; }
+
+/* buttons for browsing the analyses */
+.chips          { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips a        { border: 1px solid var(--line); border-radius: 4px; background: #fff; padding: 4px 10px;
+                  text-decoration: none; color: var(--text); font-size: .9rem; }
+.chips a:hover  { border-color: var(--primary); background: #eaf2fb; }
+.chips a b      { color: var(--primary); margin-right: 6px; }
 
 /* pager of the search hits */
 .pager          { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 14px; font-size: .9rem; }

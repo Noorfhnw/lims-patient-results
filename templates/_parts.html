@@ -8,9 +8,19 @@
   {% endif %}
 {% endmacro %}
 
+{# sample material #}
+{% macro tube(sample_type) %}
+  <span class="tube">{{ sample_type }}</span>
+{% endmacro %}
+
 {# link to loinc.org #}
 {% macro loinc(number) %}
   {% if number %}<a class="mono out" href="https://loinc.org/{{ number }}" target="_blank" rel="noopener">{{ number }}</a>{% endif %}
+{% endmacro %}
+
+{# link to the ICD-10 browser of the WHO #}
+{% macro icd(code) %}
+  {% if code %}<a class="mono out" href="https://icd.who.int/browse10/2019/en#/{{ code }}" target="_blank" rel="noopener">{{ code }}</a>{% endif %}
 {% endmacro %}
 
 {# search field with Go button #}

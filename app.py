@@ -245,6 +245,77 @@ def all_diagnoses():
     """)
 
 
+def load_diagnosis(code):
+    # one diagnosis with its results and patients (404 if the code does not exist)
+    rows = query("SELECT icd10_code, diagnosis_name, chapter FROM diagnoses WHERE icd10_code = %s", (code,))
+    if not rows:
+        abort(404, f"There is no diagnosis with the ICD-10 code {code}.")
+    diagnosis = rows[0]
+    diagnosis["results"] = query(RESULTS + " AND dg.icd10_code = %s ORDER BY m.measurement_time", (code,))
+    diagnosis["patients"] = query("""
+        SELECT p.patient_id, p.first_name, p.last_name, p.sex,
+               TIMESTAMPDIFF(YEAR, p.date_of_birth, CURDATE()) AS age,
+               COUNT(DISTINCT o.order_id) AS orders, MIN(o.order_time) AS first_order, MAX(o.order_time) AS last_order
+        FROM order_diagnoses od
+        JOIN lab_orders o ON o.order_id   = od.order_id
+        JOIN patients p   ON p.patient_id = o.patient_id
+        WHERE od.icd10_code = %s
+        GROUP BY p.patient_id
+        ORDER BY p.last_name, p.first_name""", (code,))
+    return diagnosis
+
+
+def load_patient(patient_id):
+    # one patient with orders and results (404 if the ID does not exist)
+    rows = query("""SELECT patient_id, first_name, last_name, sex, date_of_birth,
+                           TIMESTAMPDIFF(YEAR, date_of_birth, CURDATE()) AS age
+                    FROM patients WHERE patient_id = %s""", (patient_id,))
+    if not rows:
+        abort(404, f"There is no patient with the ID {patient_id}.")
+    patient = rows[0]
+    patient["orders"] = query("""
+        SELECT o.order_id, o.order_time, o.priority, o.status, d.department,
+               dg.icd10_code, dg.diagnosis_name AS diagnosis,
+               (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.order_id) AS items
+        FROM lab_orders o
+        LEFT JOIN doctors d          ON d.doctor_id   = o.doctor_id
+        LEFT JOIN order_diagnoses od ON od.order_id   = o.order_id
+        LEFT JOIN diagnoses dg       ON dg.icd10_code = od.icd10_code
+        WHERE o.patient_id = %s
+        ORDER BY o.order_time DESC""", (patient_id,))
+    # the diagnoses of the patient, every diagnosis once
+    patient["diagnoses"] = []
+    for order in patient["orders"]:
+        entry = {"icd10_code": order["icd10_code"], "diagnosis": order["diagnosis"]}
+        if order["icd10_code"] and entry not in patient["diagnoses"]:
+            patient["diagnoses"].append(entry)
+    patient["results"] = query(RESULTS + " AND p.patient_id = %s ORDER BY m.measurement_time", (patient_id,))
+    return patient
+
+
+def load_analysis(code):
+    # one analysis with LOINC codes, proteins, compounds and results (404 if the code does not exist)
+    rows = query("SELECT analysis_id, analysis_code, analysis_name, unit, sample_type "
+                 "FROM analyses WHERE analysis_code = %s", (code,))
+    if not rows:
+        abort(404, f"There is no analysis with the code {code}.")
+    analysis = rows[0]
+    analysis_id = analysis.pop("analysis_id")
+    analysis["loinc_codes"] = query(
+        "SELECT loinc_num, long_common_name, method, loinc_unit, is_preferred "
+        "FROM loinc_codes WHERE analysis_id = %s ORDER BY is_preferred DESC, loinc_num", (analysis_id,))
+    analysis["proteins"] = query(
+        "SELECT p.uniprot_acc, p.gene_name, p.protein_name, p.sequence_length, p.mass_da, p.function_text "
+        "FROM analysis_proteins ap JOIN uniprot_proteins p ON p.uniprot_acc = ap.uniprot_acc "
+        "WHERE ap.analysis_id = %s ORDER BY p.gene_name", (analysis_id,))
+    analysis["compounds"] = query(
+        "SELECT c.chebi_id, c.name, c.formula, c.molar_mass, c.charge, c.definition "
+        "FROM analysis_compounds ac JOIN chebi_compounds c ON c.chebi_id = ac.chebi_id "
+        "WHERE ac.analysis_id = %s", (analysis_id,))
+    analysis["results"] = query(RESULTS + " AND a.analysis_code = %s ORDER BY m.measurement_time", (code,))
+    return analysis
+
+
 # ---------- numbers for the result pages ----------
 
 def flag_counts(rows):
@@ -254,6 +325,18 @@ def flag_counts(rows):
         if row["flag"] in counts:
             counts[row["flag"]] += 1
     return counts
+
+
+def per_analysis(rows):
+    # the same per analysis
+    table = {}
+    for row in rows:
+        code = row["analysis_code"]
+        if code not in table:
+            table[code] = {"code": code, "name": row["analysis_name"], "N": 0, "H": 0, "L": 0}
+        if row["flag"] in ("N", "H", "L"):
+            table[code][row["flag"]] += 1
+    return sorted(table.values(), key=lambda entry: entry["N"] + entry["H"] + entry["L"], reverse=True)
 
 
 def summary(rows):
@@ -267,12 +350,34 @@ def summary(rows):
             "outside_percent": round(100 * outside / len(rows)) if rows else 0}
 
 
+def cumulative_report(patient):
+    # the results of one patient as a table like in KISIM: one line per analysis, one column per lab order
+    lines = {}
+    for result in patient["results"]:
+        code = result["analysis_code"]
+        if code not in lines:
+            lines[code] = {"code": code, "name": result["analysis_name"], "unit": result["unit"],
+                           "section": result["section"], "outside": False, "cells": {}}
+        lines[code]["cells"][result["order_id"]] = result
+        if result["flag"] in ("H", "L"):
+            lines[code]["outside"] = True
+
+    orders_with_results = {result["order_id"] for result in patient["results"]}
+    columns = [order for order in patient["orders"] if order["order_id"] in orders_with_results]
+    columns.reverse()  # oldest order on the left
+
+    sections = {}
+    for line in sorted(lines.values(), key=lambda line: (line["section"], line["name"])):
+        sections.setdefault(line["section"], []).append(line)
+    return columns, sections
+
+
 # ---------- pages ----------
 
 @app.route("/")
 def home():
     return render_template("home.html", stats=statistics(), patients=all_patients(),
-                           diagnoses=all_diagnoses())
+                           diagnoses=all_diagnoses(), analyses=per_analysis(find_results()))
 
 
 @app.route("/search")
@@ -296,11 +401,48 @@ def search(term=""):
                            page=page, pages=pages, summary=summary(rows))
 
 
+@app.route("/diagnosis/<code>")
+def diagnosis(code):
+    # one diagnosis with its charts and patients
+    entry = load_diagnosis(code)
+    return render_template("diagnosis.html", diagnosis=entry, summary=summary(entry["results"]))
+
+
+@app.route("/patient/<int:patient_id>")
+def patient(patient_id):
+    # one patient: the cumulative lab report
+    person = load_patient(patient_id)
+    for order in person["orders"]:               # put every result under its order (for the order list)
+        order["results"] = [r for r in person["results"] if r["order_id"] == order["order_id"]]
+    columns, sections = cumulative_report(person)
+    return render_template("patient.html", patient=person, summary=summary(person["results"]),
+                           columns=columns, sections=sections)
+
+
+@app.route("/analysis/<code>")
+def analysis(code):
+    # one analysis with the links to LOINC, UniProt and ChEBI
+    entry = load_analysis(code)
+    return render_template("analysis.html", analysis=entry, summary=summary(entry["results"]))
+
+
 # date formats for the templates, used like {{ order.order_time|day }}
 @app.template_filter("day")
 def format_day(value):
     # 05.10.2026
     return f"{value:%d.%m.%Y}" if value else ""
+
+
+@app.template_filter("minute")
+def format_minute(value):
+    # 05.10.2026 14:30
+    return f"{value:%d.%m.%Y %H:%M}" if value else ""
+
+
+@app.template_filter("clock")
+def format_clock(value):
+    # 14:30
+    return f"{value:%H:%M}" if value else ""
 
 
 # ---------- errors ----------

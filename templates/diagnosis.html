@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts %}
+{% block title %}{{ diagnosis.diagnosis_name }}{% endblock %}
+
+{# page of one diagnosis #}
+
+{% block content %}
+<section class="page-head">
+  <div class="crumbs"><a href="{{ url_for('home') }}">Home</a> / <a href="{{ url_for('search') }}">Results</a> / Diagnosis {{ diagnosis.icd10_code }}</div>
+</section>
+
+<section class="specimen">
+  <div class="specimen-top">
+    <h1>{{ diagnosis.diagnosis_name }}</h1>
+    <span class="code">{{ diagnosis.icd10_code }}</span>
+  </div>
+  <div class="specimen-body">
+    <div><div class="label-text">ICD-10 entry of the WHO</div><div class="v">{{ parts.icd(diagnosis.icd10_code) }}</div></div>
+    <div><div class="label-text">Patients</div><div class="v">{{ diagnosis.patients|length }}</div></div>
+    <div><div class="label-text">Validated results</div><div class="v">{{ summary.results }}</div></div>
+    <div><div class="label-text">Outside range</div><div class="v">{{ summary.outside }}{% if summary.results %} ({{ summary.outside_percent }} %){% endif %}</div></div>
+  </div>
+  <div class="specimen-foot">ICD-10 chapter: {{ diagnosis.chapter }}</div>
+</section>
+
+<!-- patients -->
+<section class="block">
+  <div class="block-head">
+    <h2>Patients</h2>
+  </div>
+  <div>
+    <div class="table-responsive">
+      <table class="report">
+        <thead><tr>
+          <th>ID</th><th>Patient</th><th>Sex</th><th class="num">Age</th><th class="num">Orders</th>
+          <th class="hide-narrow">First order</th><th class="hide-narrow">Last order</th>
+        </tr></thead>
+        <tbody>
+          {% for p in diagnosis.patients %}
+            <tr>
+              <td class="mono">{{ p.patient_id }}</td>
+              <td><a href="{{ url_for('patient', patient_id=p.patient_id) }}">{{ p.last_name }}, {{ p.first_name }}</a></td>
+              <td>{{ p.sex or "not recorded" }}</td>
+              <td class="num">{{ p.age }}</td>
+              <td class="num">{{ p.orders }}</td>
+              <td class="mono nowrap hide-narrow">{{ p.first_order|day }}</td>
+              <td class="mono nowrap hide-narrow">{{ p.last_order|day }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="7" class="muted">No lab order is stored for this diagnosis.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="examples mt-3">
+      <a href="{{ url_for('search', term=diagnosis.icd10_code) }}">all results of this diagnosis</a>
+    </p>
+  </div>
+</section>
+{% endblock %}
+

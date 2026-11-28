@@ -47,7 +47,7 @@
   </div>
 </section>
 
-<!-- table for browsing: all diagnoses -->
+<!-- table for browsing: every row links to the page of the diagnosis -->
 <section class="block">
   <div class="block-head">
     <h2>Browse diagnoses</h2>
@@ -62,7 +62,7 @@
         {% for d in diagnoses %}
           <tr>
             <td class="mono">{{ d.icd10_code }}</td>
-            <td>{{ d.diagnosis_name }}</td>
+            <td><a href="{{ url_for('diagnosis', code=d.icd10_code) }}">{{ d.diagnosis_name }}</a></td>
             <td class="hide-narrow muted">{{ d.chapter }}</td>
             <td class="num">{{ d.patients }}</td>
             <td class="num">{{ d.orders }}</td>
@@ -77,7 +77,7 @@
   </div>
 </section>
 
-<!-- table for browsing: all patients -->
+<!-- table for browsing: every row links to the report of the patient -->
 <section class="block">
   <div class="block-head">
     <h2>Browse patients</h2>
@@ -92,7 +92,7 @@
         {% for p in patients %}
           <tr>
             <td class="mono">{{ p.patient_id }}</td>
-            <td>{{ p.last_name }}, {{ p.first_name }}</td>
+            <td><a href="{{ url_for('patient', patient_id=p.patient_id) }}">{{ p.last_name }}, {{ p.first_name }}</a></td>
             <td>{{ p.sex or "not recorded" }}</td>
             <td class="mono nowrap hide-narrow">{{ p.date_of_birth|day }}</td>
             <td class="num">{{ p.age }}</td>
@@ -108,5 +108,16 @@
   </div>
 </section>
 
+<!-- browse the analyses -->
+<section class="block">
+  <div class="block-head">
+    <h2>Browse analyses</h2>
+  </div>
+  <div class="chips">
+    {% for a in analyses|sort(attribute="name") %}
+      <a href="{{ url_for('analysis', code=a.code) }}"><b>{{ a.code }}</b>{{ a.name }}</a>
+    {% endfor %}
+  </div>
+</section>
 {% endblock %}
 

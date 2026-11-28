@@ -47,13 +47,13 @@
           {% for r in rows %}
             <tr>
               <td class="mono nowrap">{{ r.measurement_time|day }}</td>
-              <td>{{ r.patient }}</td>
-              <td>{{ r.analysis_name }}</td>
+              <td><a href="{{ url_for('patient', patient_id=r.patient_id) }}">{{ r.patient }}</a></td>
+              <td><a href="{{ url_for('analysis', code=r.analysis_code) }}">{{ r.analysis_name }}</a></td>
               <td class="num"><span class="value">{{ r.final_value }}</span> <span class="unit">{{ r.unit }}</span></td>
               <td>{{ parts.flag(r.flag) }}</td>
               <td class="hide-narrow">
                 {% if r.icd10_code %}
-                  <span class="mono">{{ r.icd10_code }}</span>
+                  <a class="mono" href="{{ url_for('diagnosis', code=r.icd10_code) }}">{{ r.icd10_code }}</a>
                   <span class="muted">{{ r.diagnosis|truncate(26) }}</span>
                 {% endif %}
               </td>

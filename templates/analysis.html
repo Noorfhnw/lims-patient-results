@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts %}
+{% block title %}{{ analysis.analysis_name }}{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="crumbs"><a href="{{ url_for('home') }}">Home</a> / <a href="{{ url_for('search') }}">Results</a> / Analysis {{ analysis.analysis_code }}</div>
+</section>
+
+<section class="specimen">
+  <div class="specimen-top">
+    <h1>{{ analysis.analysis_name }}</h1>
+    <span class="code">{{ analysis.analysis_code }}</span>
+  </div>
+  <div class="specimen-body">
+    <div><div class="label-text">Material</div><div class="v">{{ parts.tube(analysis.sample_type) }}</div></div>
+    <div><div class="label-text">Unit</div><div class="v">{{ analysis.unit }}</div></div>
+    <div><div class="label-text">Validated results</div><div class="v">{{ summary.results }}</div></div>
+    <div><div class="label-text">Patients</div><div class="v">{{ summary.patients }}</div></div>
+    <div><div class="label-text">Outside range</div><div class="v">{{ summary.outside }}{% if summary.results %} ({{ summary.outside_percent }} %){% endif %}</div></div>
+  </div>
+</section>
+
+<!-- links to LOINC, UniProt and ChEBI -->
+<section class="block">
+  <div class="block-head">
+    <h2>External databases</h2>
+  </div>
+  <div>
+    <h3>LOINC codes</h3>
+    <ul class="entries">
+      {% for l in analysis.loinc_codes %}
+        <li>
+          {{ parts.loinc(l.loinc_num) }} {{ l.long_common_name }}
+          {% if l.is_preferred %}<span class="tag">used in this lab</span>{% endif %}
+        </li>
+      {% else %}
+        <li class="muted">No LOINC code is stored for this analysis.</li>
+      {% endfor %}
+    </ul>
+
+    <h3>Measured molecule</h3>
+    <ul class="entries">
+      {% for p in analysis.proteins %}
+        <li>
+          <a class="mono out" href="https://www.uniprot.org/uniprotkb/{{ p.uniprot_acc }}/entry" target="_blank" rel="noopener">{{ p.uniprot_acc }}</a>
+          <strong>{{ p.gene_name }}</strong> {{ p.protein_name }},
+          <span class="mono">{{ p.sequence_length }}</span> amino acids, <span class="mono">{{ p.mass_da }}</span> Da
+          <span class="tag">UniProt</span>
+          {% if p.function_text %}<span class="more">{{ p.function_text|truncate(260) }}</span>{% endif %}
+        </li>
+      {% endfor %}
+      {% for c in analysis.compounds %}
+        <li>
+          <a class="mono out" href="https://www.ebi.ac.uk/chebi/searchId.do?chebiId={{ c.chebi_id }}" target="_blank" rel="noopener">{{ c.chebi_id }}</a>
+          <strong>{{ c.name }}</strong>, <span class="mono">{{ c.formula }}</span>,
+          <span class="mono">{{ c.molar_mass }}</span> g/mol
+          <span class="tag">ChEBI</span>
+          {% if c.definition %}<span class="more">{{ c.definition|truncate(260) }}</span>{% endif %}
+        </li>
+      {% endfor %}
+      {% if not analysis.proteins and not analysis.compounds %}
+        <li class="muted">No single molecule: this analysis is a cell count or measures a mixture.</li>
+      {% endif %}
+    </ul>
+  </div>
+</section>
+
+{% if summary.results %}
+
+<!-- results -->
+<section class="block">
+  <div class="block-head">
+    <h2>Results</h2>
+  </div>
+  <div>
+    <div class="table-responsive">
+      <table class="report">
+        <thead><tr>
+          <th>Measured</th><th>Patient</th><th class="num">Result</th><th>Flag</th>
+          <th class="hide-narrow">Department</th><th class="hide-narrow">Section</th>
+        </tr></thead>
+        <tbody>
+          {% for r in analysis.results|reverse %}
+            <tr>
+              <td class="mono nowrap">{{ r.measurement_time|minute }}</td>
+              <td><a href="{{ url_for('patient', patient_id=r.patient_id) }}">{{ r.patient }}</a></td>
+              <td class="num"><span class="value">{{ r.final_value }}</span> <span class="unit">{{ r.unit }}</span></td>
+              <td>{{ parts.flag(r.flag) }}</td>
+              <td class="hide-narrow">{{ r.department }}</td>
+              <td class="hide-narrow">{{ r.section }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>  </div>
+</section>
+{% else %}
+  <div class="empty mt-4">No validated result is stored for this analysis.</div>
+{% endif %}
+{% endblock %}
+

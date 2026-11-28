@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts %}
+{% block title %}{{ patient.last_name }} {{ patient.first_name }}{% endblock %}
+
+{# The laboratory report of one patient, built like the lab view of a hospital information system:
+   patient bar on top, then the cumulative table (analyses x orders). #}
+
+{% block content %}
+<section class="page-head">
+  <div class="crumbs"><a href="{{ url_for('home') }}">Home</a> / <a href="{{ url_for('search') }}">Results</a> / Patient {{ patient.patient_id }}</div>
+</section>
+
+<!-- patient bar: who the report is about -->
+<section class="patient-bar">
+  <div class="who">
+    <h1>{{ patient.last_name }} {{ patient.first_name }}</h1>
+    <span>{{ patient.sex or "sex not recorded" }}</span>
+    <span>born {{ patient.date_of_birth|day }} ({{ patient.age }} years)</span>
+    <span class="pid">PID {{ patient.patient_id }}</span>
+  </div>
+  <div class="counts">
+    <span><b>{{ patient.orders|length }}</b> lab orders</span>
+    <span><b>{{ summary.results }}</b> validated results</span>
+    <span><b>{{ summary.outside }}</b> outside range{% if summary.results %} ({{ summary.outside_percent }} %){% endif %}</span>
+  </div>
+  {% if patient.diagnoses %}
+    <div class="counts">
+      <span>Diagnoses:</span>
+      {% for d in patient.diagnoses %}
+        <span><a href="{{ url_for('diagnosis', code=d.icd10_code) }}"><b>{{ d.icd10_code }}</b> {{ d.diagnosis }}</a></span>
+      {% endfor %}
+    </div>
+  {% endif %}
+</section>
+
+{% if not patient.orders %}
+  <div class="empty mt-4">No laboratory order is stored for this patient.</div>
+{% else %}
+
+{% if summary.results %}
+<div class="row g-4 workspace">
+
+  <!-- cumulative report, one line per analysis and one column per lab order -->
+  <section class="col-12">
+    <div class="pane-head">
+      <h2>Laboratory: cumulative report</h2>
+    </div>
+
+    <div class="toolbar">
+      <label for="section">Section</label>
+      <select id="section">
+        <option value="">All sections</option>
+        {% for section in sections %}<option>{{ section }}</option>{% endfor %}
+      </select>
+      <label class="only"><input type="checkbox" id="only-outside"> outside range only</label>
+    </div>
+
+    <div class="table-responsive">
+      <table class="cumulative">
+        <thead>
+          <tr>
+            <th>Analysis</th>
+            <th>Unit</th>
+            {% for order in columns %}
+              <th class="num">
+                {{ order.order_time|day }}<br>
+                <span class="time">{{ order.order_time|clock }}</span>
+                {% if order.priority != "Routine" %}<br><span class="tag stat">{{ order.priority }}</span>{% endif %}
+              </th>
+            {% endfor %}
+          </tr>
+        </thead>
+        {% for section, lines in sections.items() %}
+          <tbody data-section="{{ section }}">
+            <tr class="group"><th colspan="{{ columns|length + 2 }}">{{ section }}</th></tr>
+            {% for line in lines %}
+              <tr class="line" data-code="{{ line.code }}" data-count="{{ line.cells|length }}"
+                  data-outside="{{ 1 if line.outside else 0 }}">
+                <th scope="row"><a href="{{ url_for('analysis', code=line.code) }}">{{ line.name }}</a></th>
+                <td class="unit">{{ line.unit }}</td>
+                {% for order in columns %}
+                  {% set result = line.cells.get(order.order_id) %}
+                  {% if not result %}
+                    <td></td>
+                  {% elif result.flag == "H" %}
+                    <td class="num high" {% if result.comment %}title="{{ result.comment }}"{% endif %}>{{ result.final_value }} &uarr;</td>
+                  {% elif result.flag == "L" %}
+                    <td class="num low" {% if result.comment %}title="{{ result.comment }}"{% endif %}>{{ result.final_value }} &darr;</td>
+                  {% else %}
+                    <td class="num" {% if result.comment %}title="{{ result.comment }}"{% endif %}>{{ result.final_value }}</td>
+                  {% endif %}
+                {% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        {% endfor %}
+      </table>
+    </div>
+    <p id="no-lines" class="muted mt-2" hidden>No analysis matches this selection.</p>
+    <p class="legend">
+      <span class="high">&uarr; above</span> <span class="low">&darr; below</span> the reference range.
+    </p>
+  </section>
+
+</div>
+{% endif %}
+
+<!-- the single orders with material, time of the measurement, comments and LOINC links -->
+<section class="block">
+  <div class="block-head">
+    <h2>Results by order</h2>
+  </div>
+  <div>
+    {% for order in patient.orders %}
+      <div class="order">
+        <div class="order-head">
+          <span class="code">Order {{ order.order_id }}</span>
+          <span>{{ order.order_time|minute }}</span>
+          <span>{{ order.department }}</span>
+          {% if order.icd10_code %}
+            <span><a href="{{ url_for('diagnosis', code=order.icd10_code) }}">{{ order.icd10_code }} {{ order.diagnosis }}</a></span>
+          {% endif %}
+          <span>{{ order.status }}</span>
+          {% if order.priority != "Routine" %}<span class="tag stat">{{ order.priority }}</span>{% endif %}
+        </div>
+        {% if order.results %}
+          <div class="table-responsive">
+            <table class="report">
+              <thead><tr>
+                <th>Analysis</th><th class="num">Result</th><th>Flag</th><th class="hide-narrow">Material</th>
+                <th class="hide-narrow">Measured</th><th>LOINC</th>
+              </tr></thead>
+              <tbody>
+                {% for r in order.results %}
+                  <tr>
+                    <td>
+                      <a href="{{ url_for('analysis', code=r.analysis_code) }}">{{ r.analysis_name }}</a>
+                      {% if r.comment %}<div class="note">{{ r.comment }}</div>{% endif %}
+                    </td>
+                    <td class="num"><span class="value">{{ r.final_value }}</span> <span class="unit">{{ r.unit }}</span></td>
+                    <td>{{ parts.flag(r.flag) }}</td>
+                    <td class="hide-narrow">{{ parts.tube(r.sample_type) }}</td>
+                    <td class="mono nowrap hide-narrow">{{ r.measurement_time|minute }}</td>
+                    <td>{{ parts.loinc(r.loinc_num) }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="muted mt-2 mb-0">
+            No validated result yet ({{ order.items }} {{ "analysis" if order.items == 1 else "analyses" }} ordered).
+          </p>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if summary.results %}
+<script>
+  // ---- filter of the table: laboratory section and "outside range only" ----
+  const section = document.getElementById("section");
+  const onlyOutside = document.getElementById("only-outside");
+
+  function filterLines() {
+    let visible = 0;
+    document.querySelectorAll("table.cumulative tbody").forEach(group => {
+      let visibleInGroup = 0;
+      group.querySelectorAll("tr.line").forEach(line => {
+        const show = (section.value === "" || group.dataset.section === section.value)
+                  && (!onlyOutside.checked || line.dataset.outside === "1");
+        line.hidden = !show;
+        if (show) visibleInGroup += 1;
+      });
+      group.hidden = visibleInGroup === 0;          // a section without lines is hidden with its title
+      visible += visibleInGroup;
+    });
+    document.getElementById("no-lines").hidden = visible > 0;
+  }
+
+  section.addEventListener("change", filterLines);
+  onlyOutside.addEventListener("change", filterLines);
+</script>
+{% endif %}
+{% endblock %}
