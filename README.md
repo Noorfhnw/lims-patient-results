@@ -64,5 +64,6 @@ python3 app.py
 
 `python3 app.py --dump` writes `lims_dump.sql` again.
 
-So far: the home page, the search with the result page, and one page each for a diagnosis, a patient
-(cumulative report) and an analysis (with the links to LOINC, UniProt and ChEBI).
+So far: the home page, the search with the result page, the pages of a diagnosis, a patient and an
+analysis, and the REST API. The API returns the same data as JSON, for example `/api/search/glucose`
+or `/api/patients/9`.

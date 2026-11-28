@@ -54,6 +54,8 @@
     </div>
     <p class="examples mt-3">
       <a href="{{ url_for('search', term=diagnosis.icd10_code) }}">all results of this diagnosis</a>
+      This diagnosis as JSON:
+      <a href="{{ url_for('api_diagnosis', code=diagnosis.icd10_code) }}">{{ url_for('api_diagnosis', code=diagnosis.icd10_code) }}</a>
     </p>
   </div>
 </section>

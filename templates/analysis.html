@@ -93,7 +93,12 @@
           {% endfor %}
         </tbody>
       </table>
-    </div>  </div>
+    </div>
+    <p class="examples mt-3">
+      This analysis as JSON:
+      <a href="{{ url_for('api_analysis', code=analysis.analysis_code) }}">{{ url_for('api_analysis', code=analysis.analysis_code) }}</a>
+    </p>
+  </div>
 </section>
 {% else %}
   <div class="empty mt-4">No validated result is stored for this analysis.</div>

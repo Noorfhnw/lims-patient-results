@@ -13,11 +13,12 @@ import shutil
 import subprocess
 import sys
 import time
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
 import mysql.connector
-from flask import Flask, abort, g, redirect, render_template, request, url_for
+from flask import Flask, abort, g, jsonify, redirect, render_template, request, url_for
 
 FOLDER = Path(__file__).resolve().parent
 CREDENTIALS = FOLDER / "web_user.cnf"  # password of the web user, this file is not in git
@@ -316,7 +317,7 @@ def load_analysis(code):
     return analysis
 
 
-# ---------- numbers for the result pages ----------
+# ---------- numbers for the charts ----------
 
 def flag_counts(rows):
     # how many results are normal (N), high (H) and low (L)
@@ -339,6 +340,59 @@ def per_analysis(rows):
     return sorted(table.values(), key=lambda entry: entry["N"] + entry["H"] + entry["L"], reverse=True)
 
 
+def per_diagnosis(rows):
+    # the same per diagnosis
+    table = {}
+    for row in rows:
+        code = row["icd10_code"]
+        if code is None:
+            continue
+        if code not in table:
+            table[code] = {"code": code, "name": row["diagnosis"], "N": 0, "H": 0, "L": 0}
+        if row["flag"] in ("N", "H", "L"):
+            table[code][row["flag"]] += 1
+    return sorted(table.values(), key=lambda entry: entry["N"] + entry["H"] + entry["L"], reverse=True)
+
+
+def per_week(rows):
+    # the same per week, the week is named by its Monday
+    table = {}
+    for row in rows:
+        day = row["measurement_time"].date()
+        monday = day - timedelta(days=day.weekday())
+        if monday not in table:
+            table[monday] = {"week": monday, "N": 0, "H": 0, "L": 0}
+        if row["flag"] in ("N", "H", "L"):
+            table[monday][row["flag"]] += 1
+    weeks = []
+    if table:
+        monday = min(table)
+        while monday <= max(table):
+            weeks.append(table.get(monday, {"week": monday, "N": 0, "H": 0, "L": 0}))
+            monday += timedelta(days=7)
+    return weeks
+
+
+AGE_GROUPS = [(0, 19, "0-19"), (20, 39, "20-39"), (40, 59, "40-59"), (60, 79, "60-79"), (80, 150, "80+")]
+
+
+def per_age_group(rows):
+    # patients per age group, women and men
+    patients = {row["patient_id"]: row for row in rows}  # every patient once
+    groups = [{"group": name, "female": 0, "male": 0, "unknown": 0} for first, last, name in AGE_GROUPS]
+    for row in patients.values():
+        for position, (first, last, name) in enumerate(AGE_GROUPS):
+            if first <= row["age"] <= last:
+                groups[position][row["sex"] if row["sex"] in ("female", "male") else "unknown"] += 1
+    return groups
+
+
+def chart_numbers(rows):
+    # all numbers for the charts of a result page
+    return {"summary": summary(rows), "flags": flag_counts(rows), "analyses": per_analysis(rows),
+            "diagnoses": per_diagnosis(rows), "weeks": per_week(rows), "ages": per_age_group(rows)}
+
+
 def summary(rows):
     # numbers for the sentence above the result table
     flags = flag_counts(rows)
@@ -348,6 +402,22 @@ def summary(rows):
             "analyses": len({row["analysis_code"] for row in rows}),
             "outside": outside,
             "outside_percent": round(100 * outside / len(rows)) if rows else 0}
+
+
+def to_number(text):
+    # '6.9' -> 6.9
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def chart_values(rows):
+    # points for the curve, one per result
+    return [{"time": row["measurement_time"], "patient": row["patient"], "patient_id": row["patient_id"],
+             "value": row["final_value"], "number": to_number(row["final_value"]), "flag": row["flag"],
+             "comment": row["comment"]}
+            for row in rows]
 
 
 def cumulative_report(patient):
@@ -445,17 +515,100 @@ def format_clock(value):
     return f"{value:%H:%M}" if value else ""
 
 
+# ---------- REST API (JSON) ----------
+
+def as_json(data):
+    # change dates to text like 2026-10-12 14:30, then return JSON
+    def plain(value):
+        if isinstance(value, dict):
+            return {key: plain(v) for key, v in value.items()}
+        if isinstance(value, list):
+            return [plain(v) for v in value]
+        if isinstance(value, datetime):
+            return value.isoformat(sep=" ", timespec="minutes")
+        if isinstance(value, date):
+            return value.isoformat()
+        return value
+    return jsonify(plain(data))
+
+
+@app.route("/api/statistics")
+def api_statistics():
+    return as_json(statistics())
+
+
+@app.route("/api/search")
+@app.route("/api/search/<path:term>")
+def api_search(term=""):
+    # the search hits with their statistics
+    rows = find_results(term, request.args.get("flag") == "abnormal")
+    data = {"term": term}
+    data.update(chart_numbers(rows))
+    data["results"] = rows
+    return as_json(data)
+
+
+@app.route("/api/diagnoses")
+def api_diagnoses():
+    return as_json(all_diagnoses())
+
+
+@app.route("/api/diagnoses/<code>")
+def api_diagnosis(code):
+    entry = load_diagnosis(code)
+    entry.update(chart_numbers(entry["results"]))
+    return as_json(entry)
+
+
+@app.route("/api/patients")
+def api_patients():
+    return as_json(all_patients())
+
+
+@app.route("/api/patients/<int:patient_id>")
+def api_patient(patient_id):
+    person = load_patient(patient_id)
+    person["flags"] = flag_counts(person["results"])
+    return as_json(person)
+
+
+@app.route("/api/patients/<int:patient_id>/analyses/<code>")
+def api_patient_analysis(patient_id, code):
+    # all values of one analysis of one patient, oldest first
+    person = load_patient(patient_id)
+    entry = load_analysis(code)
+    rows = [r for r in person["results"] if r["analysis_code"] == code]
+    loinc = rows[0]["loinc_num"] if rows else None
+    return as_json({"patient_id": patient_id,
+                    "analysis": {"code": code, "name": entry["analysis_name"], "unit": entry["unit"],
+                                 "sample_type": entry["sample_type"], "loinc_num": loinc},
+                    "values": chart_values(rows)})
+
+
+@app.route("/api/analyses/<code>")
+def api_analysis(code):
+    entry = load_analysis(code)
+    entry["flags"] = flag_counts(entry["results"])
+    entry["values"] = chart_values(entry["results"])
+    return as_json(entry)
+
+
 # ---------- errors ----------
 
 @app.errorhandler(404)
 @app.errorhandler(500)
 def show_error(error):
+    # errors of the API are returned as JSON, all others as a page
+    if request.path.startswith("/api/"):
+        return jsonify(error=error.description), error.code
     return render_template("error.html", code=error.code, message=error.description), error.code
 
 
 @app.errorhandler(mysql.connector.Error)
 def database_error(error):
     message = f"The database does not answer ({error.msg}). Is MySQL running, and was 'python3 app.py --setup' run?"
+    if request.path.startswith("/api/"):
+        return jsonify(error=message), 500
     return render_template("error.html", code=500, message=message), 500
 
 

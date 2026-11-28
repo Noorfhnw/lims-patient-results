@@ -81,6 +81,11 @@
         {% endif %}
       </nav>
     {% endif %}
+
+    <p class="examples mt-3">
+      The same hits as JSON:
+      <a href="{{ url_for('api_search', term=term or None, flag='abnormal' if only_abnormal else None) }}">/api/search{% if term %}/{{ term }}{% endif %}{% if only_abnormal %}?flag=abnormal{% endif %}</a>
+    </p>
   </div>
 </section>
 {% endif %}

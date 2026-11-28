@@ -154,6 +154,11 @@
         {% endif %}
       </div>
     {% endfor %}
+
+    <p class="examples mt-3">
+      This report as JSON:
+      <a href="{{ url_for('api_patient', patient_id=patient.patient_id) }}">{{ url_for('api_patient', patient_id=patient.patient_id) }}</a>
+    </p>
   </div>
 </section>
 {% endif %}
