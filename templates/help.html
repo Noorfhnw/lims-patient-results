@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts %}
+{% block title %}Help{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="crumbs"><a href="{{ url_for('home') }}">Home</a> / Help</div>
+  <h1>Help</h1>
+</section>
+
+<section class="block">
+  <div class="block-head">
+    <h2>Searching</h2>
+  </div>
+  <div>
+    <div class="table-responsive">
+      <table class="report">
+        <thead><tr><th>You type</th><th>You get</th><th>Example</th></tr></thead>
+        <tbody>
+          <tr><td>A name or a part of it</td><td>All results of the patients with this name. Upper and lower case and accents do not matter: <span class="mono">muller</span> finds Müller.</td>
+              <td><a class="mono" href="{{ url_for('search', term='Müller') }}">Müller</a></td></tr>
+          <tr><td>A number</td><td>All results of the patient with this ID.</td>
+              <td><a class="mono" href="{{ url_for('search', term='9') }}">9</a></td></tr>
+          <tr><td>An analysis, by name or code</td><td>The results of this analysis for all patients.</td>
+              <td><a class="mono" href="{{ url_for('search', term='glucose') }}">glucose</a> <a class="mono" href="{{ url_for('search', term='TROP') }}">TROP</a></td></tr>
+          <tr><td>A LOINC number</td><td>The results of the analysis with this LOINC code.</td>
+              <td><a class="mono" href="{{ url_for('search', term='718-7') }}">718-7</a></td></tr>
+          <tr><td>A diagnosis, by name or ICD-10 code</td><td>The results of the lab orders with this diagnosis.</td>
+              <td><a class="mono" href="{{ url_for('search', term='diabetes') }}">diabetes</a> <a class="mono" href="{{ url_for('search', term='I21') }}">I21</a></td></tr>
+          <tr><td>A department</td><td>The results ordered by this department.</td>
+              <td><a class="mono" href="{{ url_for('search', term='Cardiology') }}">Cardiology</a></td></tr>
+          <tr><td>Nothing</td><td>All validated results.</td>
+              <td><a class="mono" href="{{ url_for('search') }}">all results</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="prose mt-3">
+      Tick <em>outside range only</em> to keep only the results above or below the reference range.
+      The hits are shown 25 per page, with five charts above the table. From a hit you get to the diagnosis,
+      to the report of the patient, and from there to the details of an analysis.
+    </p>
+  </div>
+</section>
+
+<section class="block">
+  <div class="block-head">
+    <h2>Reading a result</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="report">
+      <thead><tr><th>Flag</th><th>Meaning</th><th>Colour in the charts</th></tr></thead>
+      <tbody>
+        <tr><td>{{ parts.flag("N") }}</td><td>The value is inside the reference range.</td><td>grey</td></tr>
+        <tr><td>{{ parts.flag("H") }}</td><td>The value is above the reference range.</td><td>red</td></tr>
+        <tr><td>{{ parts.flag("L") }}</td><td>The value is below the reference range.</td><td>blue</td></tr>
+      </tbody>
+    </table>
+    <p class="prose mt-3">
+      Only results that a technician has validated are shown. Rejected results and measurements with an
+      instrument error are left out. A LOINC number like
+      <a class="mono out" href="https://loinc.org/718-7" target="_blank" rel="noopener">718-7</a>
+      is a link that opens the entry in the original database in a new tab.
+    </p>
+    <p class="prose">
+      The report of a patient is a cumulative report, like in a hospital information system: one line per
+      analysis and one column per lab order. A click on an analysis draws the curve of its values.
+    </p>
+  </div>
+</section>
+
+<section class="block">
+  <div class="block-head">
+    <h2>Pages by address</h2>
+  </div>
+  <div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('search', term='glucose') }}">/search/glucose</a><span>Result page for a search term</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('search', term='glucose', flag='abnormal') }}">/search/glucose?flag=abnormal</a><span>Only the hits outside the reference range</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('search', page=2) }}">/search?page=2</a><span>Second page of all results</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('diagnosis', code='E11') }}">/diagnosis/E11</a><span>One diagnosis with its patients</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('patient', patient_id=9) }}">/patient/9</a><span>Cumulative laboratory report of one patient</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('analysis', code='GLU') }}">/analysis/GLU</a><span>One analysis with LOINC, UniProt and ChEBI</span></div>
+  </div>
+</section>
+
+<section class="block">
+  <div class="block-head">
+    <h2>REST API</h2>
+  </div>
+  <div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_statistics') }}">/api/statistics</a><span>Number of entries in the database</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_search', term='glucose') }}">/api/search/glucose</a><span>Search hits with their statistics</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_search', term='glucose', flag='abnormal') }}">/api/search/glucose?flag=abnormal</a><span>Only the hits outside the reference range</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_diagnoses') }}">/api/diagnoses</a><span>All diagnoses with their number of patients and results</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_diagnosis', code='E11') }}">/api/diagnoses/E11</a><span>One diagnosis with patients, results and statistics</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_patients') }}">/api/patients</a><span>All patients with their number of results</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_patient', patient_id=9) }}">/api/patients/9</a><span>One patient with orders and results</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_patient_analysis', patient_id=9, code='GLU') }}">/api/patients/9/analyses/GLU</a><span>The values of one analysis of one patient (the curve)</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_analysis', code='GLU') }}">/api/analyses/GLU</a><span>One analysis with LOINC codes, molecules and results</span></div>
+    <p class="prose mt-3">
+      An unknown patient, diagnosis or analysis returns the status 404 with <span class="mono">{"error": "..."}</span>.
+      Example for the terminal: <span class="mono">curl http://127.0.0.1:5002/api/patients/9</span>
+    </p>
+  </div>
+</section>
+{% endblock %}

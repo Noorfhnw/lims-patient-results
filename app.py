@@ -30,6 +30,11 @@ PORT = 5002  # 5000 is already used on my Mac
 PAGE_SIZE = 25  # hits per page
 SHOW_TRACE = True  # show the box "Behind this page" with the SQL queries
 
+# for the contact page
+AUTHOR = "Noor Vinnai"
+CONTACT_EMAIL = ""
+GITHUB_URL = ""
+
 app = Flask(__name__)
 
 
@@ -511,6 +516,21 @@ def analysis(code):
     entry = load_analysis(code)
     patients = sorted({(r["patient"], r["patient_id"]) for r in entry["results"]})
     return render_template("analysis.html", analysis=entry, summary=summary(entry["results"]), patients=patients)
+
+
+@app.route("/help")
+def help_page():
+    return render_template("help.html")
+
+
+@app.route("/about")
+def about():
+    return render_template("about.html", stats=statistics())
+
+
+@app.route("/contact")
+def contact():
+    return render_template("contact.html", author=AUTHOR, email=CONTACT_EMAIL, github=GITHUB_URL)
 
 
 # date formats for the templates, used like {{ order.order_time|day }}

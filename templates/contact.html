@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Contact{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="crumbs"><a href="{{ url_for('home') }}">Home</a> / Contact</div>
+  <h1>Contact</h1>
+</section>
+
+<section class="specimen">
+  <div class="specimen-top">
+    <h1>{{ author }}</h1>
+    <span class="code">Author</span>
+  </div>
+  <div class="specimen-body">
+    <div>
+      <div class="label-text">Project</div>
+      <div class="v">LIMS Patient Results</div>
+    </div>
+    <div>
+      <div class="label-text">Course</div>
+      <div class="v">Databases, Full Stack Development</div>
+    </div>
+    {# only shown if the value is set at the top of app.py #}
+    {% if email %}
+      <div>
+        <div class="label-text">E-mail</div>
+        <div class="v"><a href="mailto:{{ email }}">{{ email }}</a></div>
+      </div>
+    {% endif %}
+    {% if github %}
+      <div>
+        <div class="label-text">Source code</div>
+        <div class="v"><a class="out" href="{{ github }}" target="_blank" rel="noopener">GitHub</a></div>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+<section class="block">
+  <div class="block-head">
+    <h2>More information</h2>
+  </div>
+  <div class="prose">
+    <p>
+      The <a href="{{ url_for('help_page') }}">help page</a> explains the search and the addresses of the
+      REST API. The <a href="{{ url_for('about') }}">about page</a> describes the database and its sources.
+    </p>
+  </div>
+</section>
+{% endblock %}

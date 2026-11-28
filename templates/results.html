@@ -27,6 +27,7 @@
   <div class="empty">
     Nothing found{% if term %} for "{{ term }}"{% endif %}{% if only_abnormal %} outside the reference range{% endif %}.
     Search for a patient name, a patient ID, an analysis, a diagnosis, a LOINC number or a department.
+    The <a href="{{ url_for('help_page') }}">help page</a> has examples.
   </div>
 {% else %}
 

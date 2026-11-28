@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}About{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div class="crumbs"><a href="{{ url_for('home') }}">Home</a> / About</div>
+  <h1>About the database</h1>
+</section>
+
+<section class="block">
+  <div class="block-head">
+    <h2>Purpose</h2>
+  </div>
+  <div class="prose">
+    <p>
+      A laboratory information management system (LIMS) follows a laboratory order from the request of the
+      doctor to the validated result. The database stores every step: the order, the samples that arrive in
+      the laboratory, the measurements of the instruments and the results that a technician has checked.
+    </p>
+    <p>
+      This website is the user interface of the database. It answers the question a doctor asks most often:
+      <strong>what are the results of my patient, and which of them are not normal?</strong>
+      It currently holds {{ stats.validated_results }} validated results of {{ stats.patients }} patients
+      from {{ stats.orders }} orders, measured between {{ stats.first_order|day }} and {{ stats.last_order|day }}.
+    </p>
+  </div>
+</section>
+
+<section class="block">
+  <div class="block-head">
+    <h2>The path of a result</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="report">
+      <thead><tr><th>Step</th><th>Table</th><th>What it stores</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td class="mono">patients, doctors</td><td>Who the order is for, and which department ordered it</td></tr>
+        <tr><td>2</td><td class="mono">lab_orders, order_items</td><td>The order and the analyses it asks for</td></tr>
+        <tr><td></td><td class="mono">diagnoses, order_diagnoses</td><td>The reason of the order: the diagnosis as ICD-10 code</td></tr>
+        <tr><td>3</td><td class="mono">samples</td><td>The tubes that arrive in the laboratory, with barcode and material</td></tr>
+        <tr><td>4</td><td class="mono">measurements, instruments</td><td>The measured value, the instrument and its flag (normal, high, low)</td></tr>
+        <tr><td>5</td><td class="mono">results, technicians</td><td>The final value after the validation by a technician</td></tr>
+        <tr><td>6</td><td class="mono">analyses</td><td>The catalogue of the laboratory: code, name, unit and material</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="block">
+  <div class="block-head">
+    <h2>External databases</h2>
+  </div>
+  <ul class="entries">
+    <li>
+      <a class="out" href="https://loinc.org" target="_blank" rel="noopener">LOINC</a>
+      <span class="tag">{{ stats.loinc_codes }} codes</span>
+      <span class="more">The international standard for naming laboratory analyses. With the LOINC code a
+        result can be understood by other hospitals and systems.</span>
+    </li>
+    <li>
+      <a class="out" href="https://www.uniprot.org" target="_blank" rel="noopener">UniProt</a>
+      <span class="tag">{{ stats.proteins }} proteins</span>
+      <span class="more">The protein that an analysis measures, for example troponin T for the analysis TROP,
+        with gene, length, mass and function.</span>
+    </li>
+    <li>
+      <a class="out" href="https://www.ebi.ac.uk/chebi/" target="_blank" rel="noopener">ChEBI</a>
+      <span class="tag">{{ stats.compounds }} compounds</span>
+      <span class="more">The small molecule that an analysis measures, for example glucose or creatinine,
+        with formula and molar mass.</span>
+    </li>
+    <li>
+      <a class="out" href="https://icd.who.int/browse10/2019/en" target="_blank" rel="noopener">ICD-10</a>
+      <span class="tag">{{ stats.diagnoses }} diagnoses</span>
+      <span class="more">The classification of diseases of the WHO. Every lab order has a diagnosis as
+        ICD-10 code, for example E11 for type 2 diabetes mellitus.</span>
+    </li>
+  </ul>
+</section>
+
+<section class="block">
+  <div class="block-head">
+    <h2>How the website works</h2>
+  </div>
+  <div class="prose">
+    <p>
+      The website is a full stack application. The <strong>database</strong> is MySQL. The <strong>backend</strong>
+      is Flask, a web framework for Python: for every address it runs SQL queries and fills an HTML template
+      with the rows, using the template language Jinja. The <strong>frontend</strong> is HTML with CSS and
+      JavaScript.
+    </p>
+    <p>
+      The charts are drawn in the browser with Google Charts. They do not get their numbers from the page:
+      the JavaScript asks the REST API of the backend for JSON and draws it. When you choose a department,
+      a patient or an analysis, only the chart is loaded again. The box <em>Behind this page</em> at the end
+      of every page shows both sides: the SQL queries of the backend and the API calls of the frontend.
+    </p>
+    <p>
+      The pages are dynamic: nothing is stored in the HTML files. When the data in the database changes,
+      a reload of the page shows the new numbers.
+    </p>
+  </div>
+</section>
+
+<section class="block">
+  <div class="block-head">
+    <h2>Data protection</h2>
+  </div>
+  <div class="prose">
+    <p>
+      All patients, doctors and results in this database are invented test data. No real person is shown.
+    </p>
+    <p>
+      The website connects to MySQL as a user that can only read. It cannot change or delete data, and it
+      cannot read the names of doctors and technicians. With real patient data the website would also need a
+      login, so that every doctor sees only their own patients.
+    </p>
+  </div>
+</section>
+{% endblock %}

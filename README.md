@@ -1,69 +1,190 @@
 # LIMS Patient Results
 
 This is my final assignment for the lecture "Flask": a web-based user interface for my database
-`Laboratory_Information_Management_System` (the LIMS from the exercises of the semester).
+`Laboratory_Information_Management_System`. My website presents the **validated laboratory results of the patients**.
+A user searches for a patient, a diagnosis or an analysis and gets the results as a table with five charts.
+From there the user opens the cumulative report of a patient (I built it like the lab view of a hospital
+information system) and follows every analysis to its entry in LOINC, UniProt or ChEBI and every diagnosis
+to its entry in ICD-10.
 
-My idea: the website shows the validated laboratory results of the patients. A user searches for a
-patient, a diagnosis or an analysis and gets the results as a table with charts. Every analysis links to its
-entry in LOINC, UniProt or ChEBI.
+## The assignment and how I solved it
 
-## Plan
+| Requirement of the assignment slide | My solution | Where |
+|---|---|---|
+| Flask | My whole backend is one Flask application | `app.py` |
+| Home page: title | "Patient results of the laboratory" | `/` |
+| Home page: purpose/about text | Short text on the home page, long text on the about page | `/`, `/about` |
+| Home page: statistics of database entries | 8 numbers (patients, orders, results, diagnoses, analyses, LOINC, UniProt, ChEBI) and 3 charts | `/` |
+| Home page: search field with Go button **or** table with links | I did both: a search field with Go button, and tables of all diagnoses and all patients with links | `/` |
+| Result page: result table with search hits | Table with date, patient, analysis, result, flag, diagnosis, LOINC | `/search/<term>` |
+| Result page: graphics showing result statistics | 5 charts: reference range (pie), hits per analysis, hits per diagnosis, patients by age and sex, hits per week | `/search/<term>` |
+| Result page: link out to external database entries | Every LOINC number opens the entry at loinc.org | `/search/<term>` |
+| Bonus 1 (+0.5): additional consecutive result pages | Home -> diagnosis -> patient -> analysis, every page links to the next. The search hits are also split into pages of 25 | `/diagnosis/<code>`, `/patient/<id>`, `/analysis/<code>`, `?page=2` |
+| Bonus 1 (+0.5): help/about/contact pages | Three pages in the navigation | `/help`, `/about`, `/contact` |
+| Bonus 2 (+0.5): RESTful API, result page callable directly via URL | Every result page has its own address, and every page has a JSON twin | `/search/glucose`, `/api/search/glucose` |
 
-- Flask backend that reads the database with a read-only MySQL user
-- Home page: title, short text about the database, numbers of the database entries, search field with Go button
-- Result page: table with the search hits, charts (pie and bar chart), links to LOINC
-- More pages: one diagnosis, one patient, one analysis
-- Help, about and contact page
-- REST API: the results also as JSON under `/api/...`
-- Dump of the database for the hand-in
+## Learning goals of the lecture
 
-## Requirements
+| Learning goal of the lecture | How my project shows it |
+|---|---|
+| Understand how websites communicate with databases | Browser -> Flask -> MySQL and back. The box "Behind this page" at the end of every page shows the SQL queries of this page and the API calls of the JavaScript |
+| Access my MySQL database via a web browser | The pages at `http://127.0.0.1:5002` are filled from MySQL at every request |
+| Search my MySQL database and report the result on the web browser | The search field sends the term to Flask, Flask runs a `SELECT ... LIKE`, the result page shows the hits |
+| Allow access to my database to third parties via APIs | REST API under `/api/...` that returns JSON, for `curl` or another program. The charts of the website use the same API |
 
-Python 3, MySQL 8 and the packages in `requirements.txt`:
+## How to run
 
 ```bash
 pip install -r requirements.txt
 ```
 
-## Database
-
-The database `Laboratory_Information_Management_System` (MySQL 8) follows a lab order from the request of
-the doctor to the validated result: patients, lab orders, order items, samples, measurements and results,
-with reference data from LOINC, UniProt and ChEBI.
-
-The website needs a diagnosis for every order, and more patients than the database had. `add_data.py`
-adds them: the tables `diagnoses` (ICD-10) and `order_diagnoses`, a diagnosis for the old orders and
-40 new test patients with lab orders and results. All patients are invented. The script connects as
-MySQL root and stops if the diagnoses are already there.
-
-```bash
-python3 add_data.py
-```
-
-`lims_dump.sql` is the dump of the database with these data (written with `mysqldump`). Load it on
-another computer with:
+Load the database (only on a computer that does not have it yet):
 
 ```bash
 mysql -u root < lims_dump.sql
 ```
 
-## Run the website
-
-The backend is `app.py` (Flask). It reads the database with the read-only user `report_user`.
-Create this user once, as MySQL root:
+Create the read-only user of the web app (only the first time, as MySQL root):
 
 ```bash
 python3 app.py --setup
 ```
 
-Then start the website and open <http://127.0.0.1:5002>:
+Start the website:
 
 ```bash
 python3 app.py
 ```
 
-`python3 app.py --dump` writes `lims_dump.sql` again.
+Then open <http://127.0.0.1:5002> in the browser. Stop the server with `Ctrl+C`.
 
-So far: the home page, the search with the result page, the pages of a diagnosis, a patient and an
-analysis, the REST API and the charts. The charts (Google Charts) load their numbers from the API.
-Still to do: help, about and contact page.
+## Files
+
+| Path | Layer | What it is |
+|---|---|---|
+| `app.py` | Backend | Flask application: setup, SQL queries, the pages and the REST API |
+| `add_data.py` | Database | My script that adds the diagnoses and more test patients to the database (already done, the dump contains them) |
+| `templates/base.html` | Frontend | Frame of every page: head, navigation, box "Behind this page", footer |
+| `templates/_parts.html` | Frontend | Jinja macros used on several pages: search form, flag, LOINC link, ICD-10 link |
+| `templates/home.html` | Frontend | Home page |
+| `templates/results.html` | Frontend | Result page of the search |
+| `templates/diagnosis.html` | Frontend | One diagnosis with its patients |
+| `templates/patient.html` | Frontend | Cumulative report of one patient with the curve |
+| `templates/analysis.html` | Frontend | Details of one analysis |
+| `templates/help.html`, `about.html`, `contact.html`, `error.html` | Frontend | Help, about, contact and error page |
+| `static/style.css` | Frontend | Colours and boxes (the rest is Bootstrap) |
+| `static/charts.js` | Frontend | The charts (Google Charts) and the calls to the API |
+| `lims_dump.sql` | Database | Dump of the database, written by `python3 app.py --dump` |
+| `web_user.cnf` | | Login of the web user, written by `--setup` (private, not on GitHub) |
+
+## How it works
+
+```
+Browser (frontend)               Flask (backend, app.py)               MySQL (database)
+------------------               -----------------------               ----------------
+GET /search/glucose  ----------> search("glucose")
+                                 find_results()  -- SELECT ... -----> LIMS database
+                                                 <-- rows -----------
+                                 render_template("results.html", rows=...)
+                                 Jinja fills the HTML with the rows
+<-- finished HTML page ---------
+
+charts.js:
+fetch("/api/search/glucose") --> api_search("glucose")
+                                 find_results()  -- SELECT ... -----> LIMS database
+                                                 <-- rows -----------
+                                 counts the numbers for the charts
+<-- JSON -----------------------
+Google Charts draws the five charts
+```
+
+1. The browser asks Flask for an address, for example `/search/glucose`.
+2. Flask calls the function that belongs to the address (`@app.route`). The function runs the SQL query.
+3. Flask gives the rows to a Jinja template. Jinja writes them into the HTML:
+   `{{ variable }}` prints a value, `{% for %}` repeats a table row, `{% if %}` decides what is shown.
+4. The browser receives the finished HTML page with the table.
+5. The JavaScript in `charts.js` asks the REST API for the numbers of the charts (`fetch`), receives JSON
+   and draws the charts with Google Charts.
+
+I made the charts **dynamic**: when the user chooses a department (home page), a patient (analysis page) or an
+analysis (patient page), the JavaScript loads new numbers and draws the chart again. The page is not loaded again.
+
+## Pages
+
+| Address | Page |
+|---|---|
+| `/` | Home: title, about text, statistics, search, tables of all diagnoses and patients, list of analyses |
+| `/search` | All validated results |
+| `/search/<term>` | Result page for a term: patient name, patient ID, analysis, diagnosis (name or ICD-10 code), LOINC number or department |
+| `/search/<term>?flag=abnormal` | Only the hits outside the reference range |
+| `/search/<term>?page=2` | Next page of the hits (25 per page) |
+| `/diagnosis/<code>` | One diagnosis: charts, its patients, link to ICD-10 |
+| `/patient/<id>` | Cumulative report of one patient: one line per analysis, one column per lab order, curve of the chosen analysis, all orders |
+| `/analysis/<code>` | One analysis: LOINC codes, protein or compound, charts, all results |
+| `/help`, `/about`, `/contact` | Help, about and contact |
+
+The search field sends `/search?q=glucose`. Flask forwards this to the address `/search/glucose`.
+I did this so that every result has an address that can be saved or sent.
+
+## REST API
+
+| Address | Returns |
+|---|---|
+| `GET /api/statistics` | Number of entries in the database |
+| `GET /api/search/<term>` | Search hits with their statistics (the numbers of the five charts) |
+| `GET /api/search/<term>?flag=abnormal` | Only the hits outside the reference range |
+| `GET /api/diagnoses` | All diagnoses with their number of patients, orders and results |
+| `GET /api/diagnoses/<code>` | One diagnosis with patients, results and statistics |
+| `GET /api/patients` | All patients with their number of orders and results |
+| `GET /api/patients/<id>` | One patient with orders, diagnoses and results |
+| `GET /api/patients/<id>/analyses/<code>` | The values of one analysis of one patient (the curve) |
+| `GET /api/analyses/<code>` | One analysis with LOINC codes, molecules and results |
+
+An unknown patient, diagnosis or analysis returns status 404 with `{"error": "..."}`.
+
+Example:
+
+```bash
+curl http://127.0.0.1:5002/api/patients/30/analyses/PLT
+```
+
+## The data
+
+| Table | Rows | Source |
+|---|---|---|
+| `patients`, `lab_orders`, `samples`, `measurements`, `results`, ... | 24 patients, 42 orders | ETL exercise (week 7) |
+| `loinc_codes`, `uniprot_proteins`, `chebi_compounds` | 35, 13, 5 | Life science databases (week 10) |
+| `diagnoses`, `order_diagnoses` | 14 diagnoses, one per order | New: `add_data.py` |
+| more patients with orders and results | 40 patients, 163 orders, 574 results | New: `add_data.py` |
+
+With `add_data.py` I gave every lab order a diagnosis (ICD-10) and added patients whose values fit their diagnosis:
+a diabetes patient has a high glucose that gets better from order to order. So the curves on the patient page
+show a course. I invented all patients, they are test data.
+
+## Links to external databases
+
+| Database | Link | On page |
+|---|---|---|
+| LOINC | `https://loinc.org/<loinc_num>` | Result page, patient, analysis |
+| UniProt | `https://www.uniprot.org/uniprotkb/<accession>/entry` | Analysis |
+| ChEBI | `https://www.ebi.ac.uk/chebi/searchId.do?chebiId=<id>` | Analysis |
+| ICD-10 (WHO) | `https://icd.who.int/browse10/2019/en#/<code>` | Diagnosis |
+
+## Security
+
+| Risk | Protection |
+|---|---|
+| The web app could change or delete data | My web app connects as `report_user` with the role `report_reader`, which has only `SELECT` rights |
+| Names of doctors and technicians in the browser | `report_reader` can read of `doctors` only the columns `doctor_id` and `department`, and has no rights on `technicians` |
+| SQL injection through the search field | The search term is passed as a parameter (`%s`) and never pasted into the SQL text |
+| Script injection through the search term or text from the database | Jinja escapes every value it prints |
+| Password in the code | `--setup` generates the password and stores it in `web_user.cnf`. I listed this file in `.gitignore` |
+
+## Limits
+
+- I use the Flask development server. For a real website I would put a web server like Apache or Nginx in front.
+- Bootstrap and Google Charts are loaded from the internet, so the page needs an internet connection.
+- There is no login. This is fine on my own computer (`127.0.0.1`) with test data, but not for a public server.
+- The box "Behind this page" shows SQL statements. I added it for the demo. It is switched off with `SHOW_TRACE = False` in `app.py`.
+- The flag (normal, high, low) comes from the instrument. The database stores no reference ranges.
+- Every lab order has exactly one diagnosis. With several diagnoses per order a result would be counted once per diagnosis.
