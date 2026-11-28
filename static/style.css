@@ -52,6 +52,12 @@ a:hover { color: var(--navy); }
 .block-head p   { color: var(--muted); font-size: .9rem; margin: 2px 0 0; }
 .block > :last-child { padding: 16px; }
 .block h3       { font-size: .9rem; font-weight: 600; color: var(--muted); margin: 0 0 6px; }
+.chart          { width: 100%; height: 260px; }
+.chart.small    { height: 170px; }
+.key            { font-size: .85rem; color: var(--muted); margin: 0 0 10px; }
+.key i          { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 5px 0 14px; }
+.key i:first-child { margin-left: 0; }
+
 /* search */
 .search         { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
 .search .prompt { display: none; }
@@ -134,6 +140,12 @@ table.cumulative thead .time { font-weight: 400; color: var(--muted); }
 table.cumulative thead .tag { margin-left: 0; }
 table.cumulative .group th { font-size: .8rem; font-weight: 700; color: var(--navy); background: #dfe7f1; }
 table.cumulative .line th { font-weight: 400; }
+table.cumulative .line button { all: unset; cursor: pointer; color: var(--primary); text-decoration: underline; }
+table.cumulative .line button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+table.cumulative .line { cursor: pointer; }
+table.cumulative .line:hover td, table.cumulative .line:hover th { background: #eaf2fb; }
+table.cumulative .line.chosen th { box-shadow: inset 4px 0 0 var(--primary); font-weight: 700; }
+table.cumulative .line.chosen td, table.cumulative .line.chosen th { background: #dcebfa; }
 table.cumulative .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 table.cumulative td.high { color: #a71d2a; font-weight: 700; background: #f8d7da; }
 table.cumulative td.low  { color: #0a53be; font-weight: 700; background: #cfe2ff; }

@@ -67,6 +67,33 @@
 </section>
 
 {% if summary.results %}
+<!-- charts -->
+<section class="block">
+  <div class="block-head">
+    <h2>Statistics</h2>
+  </div>
+  <div>
+    <div class="toolbar">
+      <label for="patient-filter">Patient</label>
+      <select id="patient-filter">
+        <option value="">All patients</option>
+        {% for name, id in patients %}<option value="{{ id }}">{{ name }}</option>{% endfor %}
+      </select>
+      <span class="muted"><strong id="chart-count">{{ summary.results }}</strong> results</span>
+    </div>
+    {{ parts.key() }}
+    <div class="row g-4">
+      <div class="col-lg-4">
+        <h3>Reference range</h3>
+        <div id="chart-flags" class="chart"></div>
+      </div>
+      <div class="col-lg-8">
+        <h3>Measured values in {{ analysis.unit }}</h3>
+        <div id="chart-values" class="chart"></div>
+      </div>
+    </div>
+  </div>
+</section>
 
 <!-- results -->
 <section class="block">
@@ -105,3 +132,26 @@
 {% endif %}
 {% endblock %}
 
+{% block scripts %}
+{% if summary.results %}
+<script>
+  // the values are loaded once from the API, the selection decides which are drawn
+  const patientFilter = document.getElementById("patient-filter");
+  const unit = {{ analysis.unit|tojson }};
+  let values = [];
+
+  function showCharts() {
+    const shown = values.filter(value => patientFilter.value === "" || String(value.patient_id) === patientFilter.value);
+    drawFlagPie("chart-flags", countFlags(shown));
+    drawValueColumns("chart-values", shown, unit);
+    document.getElementById("chart-count").textContent = shown.length;
+  }
+
+  patientFilter.addEventListener("change", showCharts);
+
+  getJSON({{ url_for('api_analysis', code=analysis.analysis_code)|tojson }})
+    .then(data => { values = data.values; showCharts(); })
+    .catch(error => showMessage("chart-values", "The chart could not be loaded: " + error.message));
+</script>
+{% endif %}
+{% endblock %}

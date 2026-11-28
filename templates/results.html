@@ -30,6 +30,38 @@
   </div>
 {% else %}
 
+<!-- charts -->
+<section class="block">
+  <div class="block-head">
+    <h2>Statistics</h2>
+  </div>
+  <div>
+    {{ parts.key() }}
+    <div class="row g-4">
+      <div class="col-lg-4">
+        <h3>Reference range</h3>
+        <div id="chart-flags" class="chart"></div>
+      </div>
+      <div class="col-lg-8">
+        <h3>Hits per analysis</h3>
+        <div id="chart-analyses" class="chart"></div>
+      </div>
+      <div class="col-lg-8">
+        <h3>Hits per diagnosis</h3>
+        <div id="chart-diagnoses" class="chart"></div>
+      </div>
+      <div class="col-lg-4">
+        <h3>Patients by age and sex</h3>
+        <div id="chart-ages" class="chart"></div>
+      </div>
+      <div class="col-12">
+        <h3>Hits per week</h3>
+        <div id="chart-weeks" class="chart"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- result table -->
 <section class="block">
   <div class="block-head">
@@ -91,3 +123,11 @@
 {% endif %}
 {% endblock %}
 
+{% block scripts %}
+{% if summary.results %}
+<script>
+  // the charts load their numbers from the API, for example /api/search/glucose
+  loadSearchCharts({{ term|tojson }}, {{ only_abnormal|tojson }});
+</script>
+{% endif %}
+{% endblock %}

@@ -65,5 +65,5 @@ python3 app.py
 `python3 app.py --dump` writes `lims_dump.sql` again.
 
 So far: the home page, the search with the result page, the pages of a diagnosis, a patient and an
-analysis, and the REST API. The API returns the same data as JSON, for example `/api/search/glucose`
-or `/api/patients/9`.
+analysis, the REST API and the charts. The charts (Google Charts) load their numbers from the API.
+Still to do: help, about and contact page.

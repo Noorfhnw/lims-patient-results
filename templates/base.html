@@ -31,9 +31,9 @@
 {% if show_trace %}
 <div class="wrap">
   <details class="trace">
-    <summary>Behind this page: the SQL queries</summary>
+    <summary>Behind this page: frontend and backend</summary>
     <div class="row g-4">
-      <div class="col-12">
+      <div class="col-lg-6">
         <h3>Backend: Flask and MySQL</h3>
         {% set queries = sql_queries() %}
         <p>
@@ -51,6 +51,15 @@
           {% endfor %}
         </ol>
       </div>
+      <div class="col-lg-6">
+        <h3>Frontend: JavaScript and the REST API</h3>
+        <p>
+          After the page arrived, the JavaScript of the charts asked the API
+          <strong id="trace-api-count">0</strong> times for JSON. The list grows when you choose
+          something on the page.
+        </p>
+        <ol id="trace-api"></ol>
+      </div>
     </div>
   </details>
 </div>
@@ -61,6 +70,9 @@
   All patients are test data.
 </footer>
 
+<!-- Google Charts -->
+<script src="https://www.gstatic.com/charts/loader.js"></script>
+<script src="{{ url_for('static', filename='charts.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

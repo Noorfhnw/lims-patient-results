@@ -23,6 +23,15 @@
   {% if code %}<a class="mono out" href="https://icd.who.int/browse10/2019/en#/{{ code }}" target="_blank" rel="noopener">{{ code }}</a>{% endif %}
 {% endmacro %}
 
+{# legend of the three colours in the charts #}
+{% macro key() %}
+  <p class="key">
+    <i style="background: var(--normal)"></i>inside the reference range
+    <i style="background: var(--high)"></i>above
+    <i style="background: var(--low)"></i>below
+  </p>
+{% endmacro %}
+
 {# search field with Go button #}
 {% macro search_form(term="", only_abnormal=False) %}
   <form class="search" action="{{ url_for('search') }}" method="get" role="search">

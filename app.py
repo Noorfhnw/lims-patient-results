@@ -143,6 +143,15 @@ def trace_for_templates():
     return {"show_trace": SHOW_TRACE, "sql_queries": lambda: g.get("queries", [])}
 
 
+@app.after_request
+def add_sql_headers(response):
+    # tell the browser how many queries the page needed
+    queries = g.get("queries", [])
+    response.headers["X-SQL-Queries"] = str(len(queries))
+    response.headers["X-SQL-Milliseconds"] = str(round(sum(q["ms"] for q in queries), 1))
+    return response
+
+
 # ---------- queries ----------
 
 # all validated results with patient, analysis, doctor and technician.
@@ -225,6 +234,12 @@ def all_patients():
         GROUP BY p.patient_id
         ORDER BY p.last_name, p.first_name
     """)
+
+
+def all_departments():
+    # departments for the selection above the charts
+    rows = query("SELECT DISTINCT department FROM doctors WHERE department IS NOT NULL ORDER BY department")
+    return [row["department"] for row in rows]
 
 
 def all_diagnoses():
@@ -447,7 +462,8 @@ def cumulative_report(patient):
 @app.route("/")
 def home():
     return render_template("home.html", stats=statistics(), patients=all_patients(),
-                           diagnoses=all_diagnoses(), analyses=per_analysis(find_results()))
+                           diagnoses=all_diagnoses(), departments=all_departments(),
+                           analyses=per_analysis(find_results()))
 
 
 @app.route("/search")
@@ -493,7 +509,8 @@ def patient(patient_id):
 def analysis(code):
     # one analysis with the links to LOINC, UniProt and ChEBI
     entry = load_analysis(code)
-    return render_template("analysis.html", analysis=entry, summary=summary(entry["results"]))
+    patients = sorted({(r["patient"], r["patient_id"]) for r in entry["results"]})
+    return render_template("analysis.html", analysis=entry, summary=summary(entry["results"]), patients=patients)
 
 
 # date formats for the templates, used like {{ order.order_time|day }}

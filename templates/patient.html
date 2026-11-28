@@ -3,7 +3,7 @@
 {% block title %}{{ patient.last_name }} {{ patient.first_name }}{% endblock %}
 
 {# The laboratory report of one patient, built like the lab view of a hospital information system:
-   patient bar on top, then the cumulative table (analyses x orders). #}
+   patient bar on top, cumulative table (analyses x orders) on the left, curve of one analysis on the right. #}
 
 {% block content %}
 <section class="page-head">
@@ -40,8 +40,8 @@
 {% if summary.results %}
 <div class="row g-4 workspace">
 
-  <!-- cumulative report, one line per analysis and one column per lab order -->
-  <section class="col-12">
+  <!-- left: cumulative report, one line per analysis and one column per lab order -->
+  <section class="col-lg-7">
     <div class="pane-head">
       <h2>Laboratory: cumulative report</h2>
     </div>
@@ -76,7 +76,7 @@
             {% for line in lines %}
               <tr class="line" data-code="{{ line.code }}" data-count="{{ line.cells|length }}"
                   data-outside="{{ 1 if line.outside else 0 }}">
-                <th scope="row"><a href="{{ url_for('analysis', code=line.code) }}">{{ line.name }}</a></th>
+                <th scope="row"><button type="button">{{ line.name }}</button></th>
                 <td class="unit">{{ line.unit }}</td>
                 {% for order in columns %}
                   {% set result = line.cells.get(order.order_id) %}
@@ -99,9 +99,31 @@
     <p id="no-lines" class="muted mt-2" hidden>No analysis matches this selection.</p>
     <p class="legend">
       <span class="high">&uarr; above</span> <span class="low">&darr; below</span> the reference range.
+      Click an analysis to see its curve.
     </p>
   </section>
 
+  <!-- right: curve of the chosen analysis and the pie chart of all results -->
+  <section class="col-lg-5">
+    <div class="pane sticky-lg-top">
+      <div class="pane-head">
+        <h2>Curve: <span id="curve-name">&nbsp;</span> (<span id="curve-unit"></span>)</h2>
+      </div>
+      <div id="chart-curve" class="chart"></div>
+      <p id="curve-note" class="note" hidden></p>
+      <p class="examples">
+        <a id="curve-analysis" href="#">details of the analysis</a>
+        <a id="curve-loinc" class="out" href="#" target="_blank" rel="noopener" hidden></a>
+        <a id="curve-json" href="#">JSON</a>
+      </p>
+
+      <div class="pane-head mt-3">
+        <h2>All results of the patient</h2>
+      </div>
+      {{ parts.key() }}
+      <div id="chart-flags" class="chart small"></div>
+    </div>
+  </section>
 </div>
 {% endif %}
 
@@ -167,6 +189,49 @@
 {% block scripts %}
 {% if summary.results %}
 <script>
+  const PATIENT_ID = {{ patient.patient_id }};
+  const lines = document.querySelectorAll("tr.line");
+
+  // ---- curve: a click on a line of the table loads the values of this analysis from the API ----
+  async function showAnalysis(code) {
+    lines.forEach(line => line.classList.toggle("chosen", line.dataset.code === code));
+    const url = "/api/patients/" + PATIENT_ID + "/analyses/" + encodeURIComponent(code);
+    try {
+      const data = await getJSON(url);
+      document.getElementById("curve-name").textContent = data.analysis.name;
+      document.getElementById("curve-unit").textContent = data.analysis.unit;
+      drawCurve("chart-curve", data.values, data.analysis.unit);
+
+      // values like "<3" are not numbers and cannot be drawn: name them under the chart
+      const notDrawn = data.values.filter(value => value.number === null);
+      const note = document.getElementById("curve-note");
+      note.hidden = notDrawn.length === 0;
+      note.textContent = "Not drawn: " + notDrawn.map(value => value.value + " (" + swissDate(value.time) + ")").join(", ");
+
+      // links under the chart
+      document.getElementById("curve-analysis").href = "/analysis/" + encodeURIComponent(code);
+      document.getElementById("curve-json").href = url;
+      const loinc = document.getElementById("curve-loinc");
+      loinc.hidden = !data.analysis.loinc_num;
+      loinc.textContent = "LOINC " + data.analysis.loinc_num;
+      loinc.href = "https://loinc.org/" + data.analysis.loinc_num;
+    } catch (error) {
+      showMessage("chart-curve", "The curve could not be loaded: " + error.message);
+    }
+  }
+
+  lines.forEach(line => line.addEventListener("click", () => showAnalysis(line.dataset.code)));
+
+  // at the start the analysis with the most values is shown
+  let start = lines[0];
+  lines.forEach(line => { if (Number(line.dataset.count) > Number(start.dataset.count)) start = line; });
+  showAnalysis(start.dataset.code);
+
+  // ---- pie chart: all results of the patient ----
+  getJSON("/api/patients/" + PATIENT_ID)
+    .then(data => drawFlagPie("chart-flags", data.flags))
+    .catch(error => showMessage("chart-flags", "The chart could not be loaded: " + error.message));
+
   // ---- filter of the table: laboratory section and "outside range only" ----
   const section = document.getElementById("section");
   const onlyOutside = document.getElementById("only-outside");
