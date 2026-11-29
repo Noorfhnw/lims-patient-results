@@ -11,7 +11,7 @@ to its entry in ICD-10.
 
 | Requirement of the assignment slide | My solution | Where |
 |---|---|---|
-| Flask | My whole backend is one Flask application | `app.py` |
+| Flask | My whole backend is one Flask application. Flask-MySQL connects it to the database: `cur = mysql.get_db().cursor()` | `app.py` |
 | Home page: title | "Patient results of the laboratory" | `/` |
 | Home page: purpose/about text | Short text on the home page, long text on the about page | `/`, `/about` |
 | Home page: statistics of database entries | 8 numbers (patients, orders, results, diagnoses, analyses, LOINC, UniProt, ChEBI) and 3 charts | `/` |
@@ -44,7 +44,7 @@ Load the database (only on a computer that does not have it yet):
 mysql -u root < lims_dump.sql
 ```
 
-Create the read-only user of the web app (only the first time, as MySQL root):
+Create the read-only user of the web app (only the first time, as MySQL root, before the website is started):
 
 ```bash
 python3 app.py --setup
@@ -62,7 +62,7 @@ Then open <http://127.0.0.1:5002> in the browser. Stop the server with `Ctrl+C`.
 
 | Path | Layer | What it is |
 |---|---|---|
-| `app.py` | Backend | Flask application: setup, SQL queries, the pages and the REST API |
+| `app.py` | Backend | Flask application: setup, database access with Flask-MySQL, SQL queries, the pages and the REST API |
 | `add_data.py` | Database | My script that adds the diagnoses and more test patients to the database (already done, the dump contains them) |
 | `templates/base.html` | Frontend | Frame of every page: head, navigation, box "Behind this page", footer |
 | `templates/_parts.html` | Frontend | Jinja macros used on several pages: search form, flag, LOINC link, ICD-10 link |
@@ -99,7 +99,9 @@ Google Charts draws the five charts
 ```
 
 1. The browser asks Flask for an address, for example `/search/glucose`.
-2. Flask calls the function that belongs to the address (`@app.route`). The function runs the SQL query.
+2. Flask calls the function that belongs to the address (`@app.route`). The function runs the SQL query
+   with a cursor of Flask-MySQL: `cur = mysql.get_db().cursor()`, `cur.execute(sql, params)`, `cur.fetchall()`.
+   This happens in one place, the function `query()`.
 3. Flask gives the rows to a Jinja template. Jinja writes them into the HTML:
    `{{ variable }}` prints a value, `{% for %}` repeats a table row, `{% if %}` decides what is shown.
 4. The browser receives the finished HTML page with the table.
@@ -137,7 +139,7 @@ I did this so that every result has an address that can be saved or sent.
 | `GET /api/diagnoses/<code>` | One diagnosis with patients, results and statistics |
 | `GET /api/patients` | All patients with their number of orders and results |
 | `GET /api/patients/<id>` | One patient with orders, diagnoses and results |
-| `GET /api/patients/<id>/analyses/<code>` | The values of one analysis of one patient (the curve) |
+| `GET /api/patients/<id>/analyses/<code>` | The values of one analysis of one patient (the curve). 404 if the patient has no result of this analysis |
 | `GET /api/analyses/<code>` | One analysis with LOINC codes, molecules and results |
 
 An unknown patient, diagnosis or analysis returns status 404 with `{"error": "..."}`.

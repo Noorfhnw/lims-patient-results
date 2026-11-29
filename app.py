@@ -17,8 +17,9 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-import mysql.connector
+import pymysql
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, url_for
+from flaskext.mysql import MySQL
 
 FOLDER = Path(__file__).resolve().parent
 CREDENTIALS = FOLDER / "web_user.cnf"  # password of the web user, this file is not in git
@@ -48,12 +49,13 @@ READABLE_TABLES = ["patients", "lab_orders", "order_items", "samples", "measurem
 def admin_connection():
     # connect as root. Error 1045 means root has a password, then ask for it
     try:
-        return mysql.connector.connect(host="localhost", user="root", password="", database=DATABASE)
-    except mysql.connector.Error as error:
-        if error.errno != 1045:
+        return pymysql.connect(host="localhost", user="root", password="", database=DATABASE, charset="utf8mb4")
+    except pymysql.OperationalError as error:
+        if error.args[0] != 1045:
             raise
         password = getpass.getpass("MySQL root password: ")
-        return mysql.connector.connect(host="localhost", user="root", password=password, database=DATABASE)
+        return pymysql.connect(host="localhost", user="root", password=password, database=DATABASE,
+                               charset="utf8mb4")
 
 
 def setup():
@@ -80,7 +82,7 @@ def setup():
         f.write("# Login of the web user - keep private, do not hand in.\n"
                 f"[client]\nhost = localhost\nport = 3306\nuser = {WEB_USER}\npassword = {password}\n")
     print(f"SETUP done: role {WEB_ROLE} (read only), user {WEB_USER}@localhost")
-    print("Start the website with:  python3 app.py")
+    print("Start the website with:  python3 app.py   (start it again if it is already running)")
 
 
 def dump():
@@ -99,34 +101,34 @@ def dump():
 
 # ---------- database connection ----------
 
-def db():
-    # one database connection per request, Flask keeps it in g
-    if "db" not in g:
-        if not CREDENTIALS.exists():
-            abort(500, f"{CREDENTIALS.name} not found. Run once: python3 app.py --setup")
-        config = configparser.ConfigParser(interpolation=None)
-        config.read(CREDENTIALS, encoding="utf-8")
-        login = config["client"]
-        g.db = mysql.connector.connect(host=login["host"], port=int(login["port"]), user=login["user"],
-                                       password=login["password"], database=DATABASE, charset="utf8mb4")
-    return g.db
+def read_login():
+    # read user and password from web_user.cnf
+    config = configparser.ConfigParser(interpolation=None)
+    config.read(CREDENTIALS, encoding="utf-8")
+    return config["client"] if config.has_section("client") else {}
 
 
-@app.teardown_appcontext
-def close_db(error=None):
-    connection = g.pop("db", None)
-    if connection is not None:
-        connection.close()
+# Flask-MySQL opens one connection per request
+login = read_login()
+app.config["MYSQL_DATABASE_HOST"] = login.get("host", "localhost")
+app.config["MYSQL_DATABASE_PORT"] = int(login.get("port", 3306))
+app.config["MYSQL_DATABASE_USER"] = login.get("user")
+app.config["MYSQL_DATABASE_PASSWORD"] = login.get("password")
+app.config["MYSQL_DATABASE_DB"] = DATABASE
+app.config["MYSQL_DATABASE_CHARSET"] = "utf8mb4"
+mysql = MySQL(app, cursorclass=pymysql.cursors.DictCursor)  # DictCursor gives every row as a dictionary
 
 
 def query(sql, params=()):
     # runs a SELECT and returns the rows as a list of dictionaries.
     # What the user typed goes into params (%s) and not into the sql text, because of SQL injection
-    cursor = db().cursor(dictionary=True)
+    if not CREDENTIALS.exists():
+        abort(500, f"{CREDENTIALS.name} not found. Run once: python3 app.py --setup")
+    cur = mysql.get_db().cursor()
     start = time.perf_counter()
-    cursor.execute(sql, params)
-    rows = cursor.fetchall()
-    cursor.close()
+    cur.execute(sql, params or None)
+    rows = list(cur.fetchall())
+    cur.close()
     remember_query(sql, params, len(rows), time.perf_counter() - start)
     for row in rows:  # MySQL returns some numbers as Decimal, change them to int or float
         for key, value in row.items():
@@ -612,13 +614,14 @@ def api_patient(patient_id):
 @app.route("/api/patients/<int:patient_id>/analyses/<code>")
 def api_patient_analysis(patient_id, code):
     # all values of one analysis of one patient, oldest first
-    person = load_patient(patient_id)
-    entry = load_analysis(code)
-    rows = [r for r in person["results"] if r["analysis_code"] == code]
-    loinc = rows[0]["loinc_num"] if rows else None
+    rows = query(RESULTS + " AND p.patient_id = %s AND a.analysis_code = %s ORDER BY m.measurement_time",
+                 (patient_id, code))
+    if not rows:
+        abort(404, f"Patient {patient_id} has no validated result of the analysis {code}.")
+    first = rows[0]
     return as_json({"patient_id": patient_id,
-                    "analysis": {"code": code, "name": entry["analysis_name"], "unit": entry["unit"],
-                                 "sample_type": entry["sample_type"], "loinc_num": loinc},
+                    "analysis": {"code": code, "name": first["analysis_name"], "unit": first["unit"],
+                                 "sample_type": first["sample_type"], "loinc_num": first["loinc_num"]},
                     "values": chart_values(rows)})
 
 
@@ -641,9 +644,10 @@ def show_error(error):
     return render_template("error.html", code=error.code, message=error.description), error.code
 
 
-@app.errorhandler(mysql.connector.Error)
+@app.errorhandler(pymysql.MySQLError)
 def database_error(error):
-    message = f"The database does not answer ({error.msg}). Is MySQL running, and was 'python3 app.py --setup' run?"
+    message = (f"The database does not answer ({error.args[-1]}). Is MySQL running, and was "
+               "'python3 app.py --setup' run before the website was started?")
     if request.path.startswith("/api/"):
         return jsonify(error=message), 500
     return render_template("error.html", code=500, message=message), 500
