@@ -75,6 +75,7 @@ Then open <http://127.0.0.1:5002> in the browser. Stop the server with `Ctrl+C`.
 | `static/style.css` | Frontend | Colours and boxes (the rest is Bootstrap) |
 | `static/charts.js` | Frontend | The charts (Google Charts) and the calls to the API |
 | `lims_dump.sql` | Database | Dump of the database, written by `python3 app.py --dump` |
+| `DB_EER.png` | Database | EER diagram of the database |
 | `web_user.cnf` | | Login of the web user, written by `--setup` (private, not on GitHub) |
 
 ## How it works
@@ -162,6 +163,15 @@ curl http://127.0.0.1:5002/api/patients/30/analyses/PLT
 With `add_data.py` I gave every lab order a diagnosis (ICD-10) and added patients whose values fit their diagnosis:
 a diabetes patient has a high glucose that gets better from order to order. So the curves on the patient page
 show a course. I invented all patients, they are test data.
+
+## Database diagram
+
+![EER diagram of the LIMS database](DB_EER.png)
+
+The database has 18 tables. The path of a result goes from left to right: a doctor orders analyses for a
+patient (`lab_orders`, `order_items`), the samples arrive in the laboratory (`samples`), an instrument measures
+them (`measurements`) and a technician validates the result (`results`). The red tables hold the reference data
+from LOINC, UniProt and ChEBI. The green tables are new in this assignment: the diagnosis of a lab order.
 
 ## Links to external databases
 
