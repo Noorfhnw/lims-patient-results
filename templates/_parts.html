@@ -2,8 +2,8 @@
 
 {# flag of a result: N = normal, H = too high, L = too low #}
 {% macro flag(letter) %}
-  {% if letter == "H" %}<span class="flag flag-H">high</span>
-  {% elif letter == "L" %}<span class="flag flag-L">low</span>
+  {% if letter == "H" %}<span class="flag flag-H">high &uarr;</span>
+  {% elif letter == "L" %}<span class="flag flag-L">low &darr;</span>
   {% elif letter == "N" %}<span class="flag flag-N">normal</span>
   {% endif %}
 {% endmacro %}

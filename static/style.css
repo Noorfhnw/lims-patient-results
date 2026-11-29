@@ -96,16 +96,17 @@ table.report .nowrap { white-space: nowrap; }
 .note           { font-size: .85rem; color: var(--muted); font-style: italic; }
 
 /* flag: normal, high, low */
-.flag           { display: inline-block; font-size: .75rem; font-weight: 600; padding: 1px 8px; border-radius: 10px; white-space: nowrap; }
-.flag-N         { color: #495057; background: #e9ecef; }
-.flag-H         { color: #a71d2a; background: #f8d7da; }
-.flag-L         { color: #0a53be; background: #cfe2ff; }
+.flag           { font-weight: 700; white-space: nowrap; }
+.flag-N         { color: var(--muted); font-weight: 400; }
+.flag-H         { color: #a71d2a; }
+.flag-L         { color: #0a53be; }
 
 .tube           { color: var(--muted); white-space: nowrap; }
 
-.tag            { font-size: .7rem; font-weight: 600; border: 1px solid var(--primary); color: var(--primary);
-                  border-radius: 10px; padding: 0 7px; margin-left: 6px; white-space: nowrap; }
-.tag.stat       { border-color: var(--high); color: #a71d2a; }
+/* small label, for example the priority of an order */
+.tag            { font-size: .8rem; color: #495057; background: var(--head); border: 1px solid var(--line);
+                  border-radius: 3px; padding: 0 5px; margin-left: 6px; white-space: nowrap; }
+.tag.stat       { color: #a71d2a; font-weight: 700; background: none; border: 0; padding: 0; }
 
 /* header box of an analysis or a diagnosis */
 .specimen       { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--primary); border-radius: 6px; }
