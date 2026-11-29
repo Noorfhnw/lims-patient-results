@@ -169,7 +169,7 @@ RESULTS = """
            a.analysis_code, a.analysis_name, a.unit, a.sample_type,
            l.loinc_num,
            p.patient_id, CONCAT(p.first_name, ' ', p.last_name) AS patient, p.sex,
-           TIMESTAMPDIFF(YEAR, p.date_of_birth, m.measurement_time) AS age,
+           TIMESTAMPDIFF(YEAR, p.date_of_birth, CURDATE()) AS age,
            o.order_id, o.priority,
            d.department,
            dg.icd10_code, dg.diagnosis_name AS diagnosis,
@@ -193,14 +193,16 @@ def find_results(term="", only_abnormal=False):
     # the search: validated results that match the term
     sql = RESULTS
     params = []
-    if term.isdigit():
+    if term.isdecimal():
         sql += " AND p.patient_id = %s"
         params.append(int(term))
     elif term:
-        like = f"%{term}%"
+        escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        like = f"%{escaped}%"  # % and _ of the user are normal characters
         sql += """ AND (CONCAT(p.first_name, ' ', p.last_name) LIKE %s
                         OR a.analysis_name LIKE %s OR a.analysis_code LIKE %s
-                        OR l.loinc_num LIKE %s OR d.department LIKE %s
+                        OR a.analysis_id IN (SELECT analysis_id FROM loinc_codes WHERE loinc_num LIKE %s)
+                        OR d.department LIKE %s
                         OR dg.diagnosis_name LIKE %s OR dg.icd10_code = %s)"""
         params += [like, like, like, like, like, like, term]
     if only_abnormal:
@@ -380,6 +382,8 @@ def per_week(rows):
     # the same per week, the week is named by its Monday
     table = {}
     for row in rows:
+        if row["measurement_time"] is None:
+            continue
         day = row["measurement_time"].date()
         monday = day - timedelta(days=day.weekday())
         if monday not in table:
@@ -404,7 +408,7 @@ def per_age_group(rows):
     groups = [{"group": name, "female": 0, "male": 0, "unknown": 0} for first, last, name in AGE_GROUPS]
     for row in patients.values():
         for position, (first, last, name) in enumerate(AGE_GROUPS):
-            if first <= row["age"] <= last:
+            if row["age"] is not None and first <= row["age"] <= last:
                 groups[position][row["sex"] if row["sex"] in ("female", "male") else "unknown"] += 1
     return groups
 
@@ -449,7 +453,7 @@ def cumulative_report(patient):
         code = result["analysis_code"]
         if code not in lines:
             lines[code] = {"code": code, "name": result["analysis_name"], "unit": result["unit"],
-                           "section": result["section"], "outside": False, "cells": {}}
+                           "section": result["section"] or "Other", "outside": False, "cells": {}}
         lines[code]["cells"][result["order_id"]] = result
         if result["flag"] in ("H", "L"):
             lines[code]["outside"] = True
@@ -477,7 +481,7 @@ def home():
 @app.route("/search/<path:term>")
 def search(term=""):
     # result page, examples:  /search/glucose?flag=abnormal   /search/glucose?page=2
-    typed = request.args.get("q", "").strip()
+    typed = request.args.get("q", "").strip().strip("/")
     if typed:  # the form sends ?q=..., forward to /search/<term>
         return redirect(url_for("search", term=typed, flag=request.args.get("flag")))
 
@@ -636,6 +640,7 @@ def api_analysis(code):
 # ---------- errors ----------
 
 @app.errorhandler(404)
+@app.errorhandler(405)
 @app.errorhandler(500)
 def show_error(error):
     # errors of the API are returned as JSON, all others as a page

@@ -301,13 +301,13 @@ def add_order(cursor, patient_id, diagnosis, time, first_order, previous, lookup
 def read_lookup(cursor):
     # IDs that are already in the database
     lookup = {"doctors": {}, "analyses": {}}
-    cursor.execute("SELECT doctor_id, department FROM doctors")
+    cursor.execute("SELECT doctor_id, department FROM doctors ORDER BY doctor_id")
     for doctor_id, department in cursor.fetchall():
         lookup["doctors"].setdefault(department, []).append(doctor_id)
-    cursor.execute("SELECT analysis_code, analysis_id, sample_type FROM analyses")
+    cursor.execute("SELECT analysis_code, analysis_id, sample_type FROM analyses ORDER BY analysis_id")
     for code, analysis_id, material in cursor.fetchall():
         lookup["analyses"][code] = (analysis_id, material)
-    cursor.execute("SELECT technician_id FROM technicians")
+    cursor.execute("SELECT technician_id FROM technicians ORDER BY technician_id")
     lookup["technicians"] = [row[0] for row in cursor.fetchall()]
     return lookup
 
