@@ -90,6 +90,7 @@
       <div class="col-lg-8">
         <h3>Measured values in {{ analysis.unit }}</h3>
         <div id="chart-values" class="chart"></div>
+        <p id="values-note" class="note" hidden></p>
       </div>
     </div>
   </div>
@@ -145,6 +146,12 @@
     drawFlagPie("chart-flags", countFlags(shown));
     drawValueColumns("chart-values", shown, unit);
     document.getElementById("chart-count").textContent = shown.length;
+
+    // values like "<3" cannot be drawn, name them under the chart
+    const notDrawn = shown.filter(value => value.number === null);
+    const note = document.getElementById("values-note");
+    note.hidden = notDrawn.length === 0;
+    note.textContent = "Not drawn: " + notDrawn.map(value => value.value + " (" + value.patient + ")").join(", ");
   }
 
   patientFilter.addEventListener("change", showCharts);
