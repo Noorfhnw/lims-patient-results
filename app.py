@@ -43,7 +43,8 @@ app = Flask(__name__)
 
 READABLE_TABLES = ["patients", "lab_orders", "order_items", "samples", "measurements", "results", "instruments",
                    "analyses", "loinc_codes", "uniprot_proteins", "chebi_compounds",
-                   "analysis_proteins", "analysis_compounds", "diagnoses", "order_diagnoses"]
+                   "analysis_proteins", "analysis_compounds", "diagnoses", "order_diagnoses", "units",
+                   "doctors", "technicians"]
 
 
 def admin_connection():
@@ -65,8 +66,6 @@ def setup():
     cursor.execute(f"CREATE ROLE IF NOT EXISTS '{WEB_ROLE}'")
     for table in READABLE_TABLES:
         cursor.execute(f"GRANT SELECT ON {table} TO '{WEB_ROLE}'")
-    # of the doctors only the department is shown, not their names -> rights on two columns only
-    cursor.execute(f"GRANT SELECT (doctor_id, department) ON doctors TO '{WEB_ROLE}'")
 
     password = secrets.token_urlsafe(18)
     cursor.execute(f"CREATE USER IF NOT EXISTS '{WEB_USER}'@'localhost' IDENTIFIED BY %s", (password,))
@@ -164,21 +163,24 @@ def add_sql_headers(response):
 # all validated results with patient, analysis, doctor and technician.
 # Every result page uses this query and adds its own WHERE at the end
 RESULTS = """
-    SELECT r.result_id, r.final_value, r.comment,
+    SELECT r.result_id, r.final_value, r.comment, r.validation_time,
            m.instrument_flag AS flag, m.measurement_time,
-           a.analysis_code, a.analysis_name, a.unit, a.sample_type,
+           a.analysis_code, a.analysis_name, u.symbol AS unit, a.sample_type,
            l.loinc_num,
            p.patient_id, CONCAT(p.first_name, ' ', p.last_name) AS patient, p.sex,
            TIMESTAMPDIFF(YEAR, p.date_of_birth, CURDATE()) AS age,
            o.order_id, o.priority,
-           d.department,
+           d.doctor_id, CONCAT(d.first_name, ' ', d.last_name) AS doctor, d.department,
+           t.technician_id, CONCAT(t.first_name, ' ', t.last_name) AS technician,
            dg.icd10_code, dg.diagnosis_name AS diagnosis,
            i.laboratory_section AS section
     FROM results r
+    JOIN technicians t  ON t.technician_id  = r.technician_id
     JOIN measurements m ON m.measurement_id = r.measurement_id
     JOIN instruments i  ON i.instrument_id  = m.instrument_id
     JOIN order_items oi ON oi.order_item_id = m.order_item_id
     JOIN analyses a     ON a.analysis_id    = oi.analysis_id
+    LEFT JOIN units u   ON u.unit_id        = a.unit_id
     JOIN lab_orders o   ON o.order_id       = oi.order_id
     JOIN patients p     ON p.patient_id     = o.patient_id
     LEFT JOIN doctors d ON d.doctor_id      = o.doctor_id
@@ -189,8 +191,10 @@ RESULTS = """
 """
 
 
-def find_results(term="", only_abnormal=False):
-    # the search: validated results that match the term
+def find_results(term="", filters=None):
+    # the search: validated results that match the term and the filters
+    # filters is a dictionary like {"flag": "abnormal", "start": "2026-09-01", "doctor": 3}
+    filters = filters or {}
     sql = RESULTS
     params = []
     if term.isdecimal():
@@ -200,14 +204,74 @@ def find_results(term="", only_abnormal=False):
         escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         like = f"%{escaped}%"  # % and _ of the user are normal characters
         sql += """ AND (CONCAT(p.first_name, ' ', p.last_name) LIKE %s
+                        OR CONCAT(d.first_name, ' ', d.last_name) LIKE %s
+                        OR CONCAT(t.first_name, ' ', t.last_name) LIKE %s
                         OR a.analysis_name LIKE %s OR a.analysis_code LIKE %s
                         OR a.analysis_id IN (SELECT analysis_id FROM loinc_codes WHERE loinc_num LIKE %s)
                         OR d.department LIKE %s
                         OR dg.diagnosis_name LIKE %s OR dg.icd10_code = %s)"""
-        params += [like, like, like, like, like, like, term]
-    if only_abnormal:
+        params += [like, like, like, like, like, like, like, like, term]
+    if filters.get("flag") == "abnormal":
         sql += " AND m.instrument_flag IN ('H', 'L')"
+    if "start" in filters:
+        sql += " AND m.measurement_time >= %s"
+        params.append(filters["start"])
+    if "end" in filters:  # the whole end day counts
+        sql += " AND m.measurement_time < DATE_ADD(%s, INTERVAL 1 DAY)"
+        params.append(filters["end"])
+    if "doctor" in filters:
+        sql += " AND d.doctor_id = %s"
+        params.append(filters["doctor"])
+    if "technician" in filters:
+        sql += " AND t.technician_id = %s"
+        params.append(filters["technician"])
     return query(sql + " ORDER BY m.measurement_time DESC, r.result_id DESC", params)
+
+
+def all_doctors():
+    # doctors with the number of patients, orders, tests and results
+    return query("""
+        SELECT d.doctor_id, CONCAT(d.first_name, ' ', d.last_name) AS name, d.department,
+               COUNT(DISTINCT o.patient_id)     AS patients,
+               COUNT(DISTINCT o.order_id)       AS orders,
+               COUNT(DISTINCT oi.order_item_id) AS tests,
+               COUNT(DISTINCT CASE WHEN r.validation_status = 'Validated' THEN r.result_id END) AS results
+        FROM doctors d
+        LEFT JOIN lab_orders o   ON o.doctor_id      = d.doctor_id
+        LEFT JOIN order_items oi ON oi.order_id      = o.order_id
+        LEFT JOIN measurements m ON m.order_item_id  = oi.order_item_id
+        LEFT JOIN results r      ON r.measurement_id = m.measurement_id
+        GROUP BY d.doctor_id
+        ORDER BY tests DESC, name
+    """)
+
+
+def all_technicians():
+    # technicians with the number of validated and rejected results and the mean time to validate
+    return query("""
+        SELECT t.technician_id, CONCAT(t.first_name, ' ', t.last_name) AS name,
+               COALESCE(SUM(r.validation_status = 'Validated'), 0) AS validated,
+               COALESCE(SUM(r.validation_status = 'Rejected'), 0)  AS rejected,
+               ROUND(AVG(TIMESTAMPDIFF(MINUTE, m.measurement_time, r.validation_time))) AS minutes,
+               MAX(r.validation_time) AS last_validation
+        FROM technicians t
+        LEFT JOIN results r      ON r.technician_id  = t.technician_id
+        LEFT JOIN measurements m ON m.measurement_id = r.measurement_id
+        GROUP BY t.technician_id
+        ORDER BY validated DESC, name
+    """)
+
+
+def all_units():
+    # units of the analyses with their UCUM code
+    return query("""
+        SELECT u.symbol, u.unit_name, u.ucum_code, u.quantity,
+               GROUP_CONCAT(a.analysis_code ORDER BY a.analysis_code SEPARATOR ', ') AS analyses
+        FROM units u
+        LEFT JOIN analyses a ON a.unit_id = u.unit_id
+        GROUP BY u.unit_id
+        ORDER BY u.quantity, u.symbol
+    """)
 
 
 def statistics():
@@ -300,6 +364,7 @@ def load_patient(patient_id):
     patient = rows[0]
     patient["orders"] = query("""
         SELECT o.order_id, o.order_time, o.priority, o.status, d.department,
+               d.doctor_id, CONCAT(d.first_name, ' ', d.last_name) AS doctor,
                dg.icd10_code, dg.diagnosis_name AS diagnosis,
                (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.order_id) AS items
         FROM lab_orders o
@@ -320,8 +385,11 @@ def load_patient(patient_id):
 
 def load_analysis(code):
     # one analysis with LOINC codes, proteins, compounds and results (404 if the code does not exist)
-    rows = query("SELECT analysis_id, analysis_code, analysis_name, unit, sample_type "
-                 "FROM analyses WHERE analysis_code = %s", (code,))
+    rows = query("""SELECT a.analysis_id, a.analysis_code, a.analysis_name, a.sample_type,
+                           u.symbol AS unit, u.unit_name, u.ucum_code, u.quantity
+                    FROM analyses a
+                    LEFT JOIN units u ON u.unit_id = a.unit_id
+                    WHERE a.analysis_code = %s""", (code,))
     if not rows:
         abort(404, f"There is no analysis with the code {code}.")
     analysis = rows[0]
@@ -442,7 +510,7 @@ def chart_values(rows):
     # points for the curve, one per result
     return [{"time": row["measurement_time"], "patient": row["patient"], "patient_id": row["patient_id"],
              "value": row["final_value"], "number": to_number(row["final_value"]), "flag": row["flag"],
-             "comment": row["comment"]}
+             "comment": row["comment"], "technician": row["technician"]}
             for row in rows]
 
 
@@ -480,22 +548,68 @@ def home():
 @app.route("/search")
 @app.route("/search/<path:term>")
 def search(term=""):
-    # result page, examples:  /search/glucose?flag=abnormal   /search/glucose?page=2
+    # result page, examples:  /search/glucose?flag=abnormal   /search?doctor=3   /search/glucose?page=2
+    filters = read_filters()
     typed = request.args.get("q", "").strip().strip("/")
     if typed:  # the form sends ?q=..., forward to /search/<term>
-        return redirect(url_for("search", term=typed, flag=request.args.get("flag")))
+        return redirect(url_for("search", term=typed, **filters))
 
-    only_abnormal = request.args.get("flag") == "abnormal"
-    rows = find_results(term, only_abnormal)
+    rows = find_results(term, filters)
 
     # split the hits into pages of 25
     pages = max(1, (len(rows) + PAGE_SIZE - 1) // PAGE_SIZE)
     page = request.args.get("page", 1, type=int)
     page = min(max(page, 1), pages)
     first = (page - 1) * PAGE_SIZE
-    return render_template("results.html", term=term, only_abnormal=only_abnormal,
+    return render_template("results.html", term=term, filters=filters, heading=search_heading(term, filters),
                            rows=rows[first:first + PAGE_SIZE], first_row=first + 1,
                            page=page, pages=pages, summary=summary(rows))
+
+
+def read_filters():
+    # filters from the address:  ?flag=abnormal&start=2026-09-01&doctor=3
+    filters = {}
+    if request.args.get("flag") == "abnormal":
+        filters["flag"] = "abnormal"
+    for name in ("start", "end"):
+        try:
+            day = datetime.strptime(request.args.get(name, ""), "%Y-%m-%d")
+            filters[name] = f"{day:%Y-%m-%d}"
+        except ValueError:
+            pass
+    for name in ("doctor", "technician"):
+        number = request.args.get(name, type=int)
+        if number is not None:
+            filters[name] = number
+    return filters
+
+
+def search_heading(term, filters):
+    # title of the result page, for example: Results for "glucose", ordered by Andrea Kessler
+    parts = [f'Results for "{term}"' if term else "All validated results"]
+    if "doctor" in filters:
+        rows = query("SELECT CONCAT(first_name, ' ', last_name) AS name FROM doctors WHERE doctor_id = %s",
+                     (filters["doctor"],))
+        parts.append("ordered by " + (rows[0]["name"] if rows else "an unknown doctor"))
+    if "technician" in filters:
+        rows = query("SELECT CONCAT(first_name, ' ', last_name) AS name FROM technicians WHERE technician_id = %s",
+                     (filters["technician"],))
+        parts.append("validated by " + (rows[0]["name"] if rows else "an unknown technician"))
+    # "from 01.09.2026 to 30.09.2026"
+    period = []
+    if "start" in filters:
+        period.append("from " + format_day(datetime.strptime(filters["start"], "%Y-%m-%d")))
+    if "end" in filters:
+        period.append("to " + format_day(datetime.strptime(filters["end"], "%Y-%m-%d")))
+    if period:
+        parts.append(" ".join(period))
+    return ", ".join(parts)
+
+
+@app.route("/staff")
+def staff():
+    # doctors and technicians
+    return render_template("staff.html", doctors=all_doctors(), technicians=all_technicians())
 
 
 @app.route("/diagnosis/<code>")
@@ -526,7 +640,7 @@ def analysis(code):
 
 @app.route("/help")
 def help_page():
-    return render_template("help.html")
+    return render_template("help.html", units=all_units())
 
 
 @app.route("/about")
@@ -584,11 +698,27 @@ def api_statistics():
 @app.route("/api/search/<path:term>")
 def api_search(term=""):
     # the search hits with their statistics
-    rows = find_results(term, request.args.get("flag") == "abnormal")
-    data = {"term": term}
+    filters = read_filters()
+    rows = find_results(term, filters)
+    data = {"term": term, "filters": filters}
     data.update(chart_numbers(rows))
     data["results"] = rows
     return as_json(data)
+
+
+@app.route("/api/doctors")
+def api_doctors():
+    return as_json(all_doctors())
+
+
+@app.route("/api/technicians")
+def api_technicians():
+    return as_json(all_technicians())
+
+
+@app.route("/api/units")
+def api_units():
+    return as_json(all_units())
 
 
 @app.route("/api/diagnoses")

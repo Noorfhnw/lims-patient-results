@@ -15,6 +15,8 @@
   <div class="specimen-body">
     <div><div class="label-text">Material</div><div class="v">{{ parts.tube(analysis.sample_type) }}</div></div>
     <div><div class="label-text">Unit</div><div class="v">{{ analysis.unit }}</div></div>
+    <div><div class="label-text">Unit name</div><div class="v">{{ analysis.unit_name }}</div></div>
+    <div><div class="label-text">UCUM code</div><div class="v">{{ analysis.ucum_code }}</div></div>
     <div><div class="label-text">Validated results</div><div class="v">{{ summary.results }}</div></div>
     <div><div class="label-text">Patients</div><div class="v">{{ summary.patients }}</div></div>
     <div><div class="label-text">Outside range</div><div class="v">{{ summary.outside }}{% if summary.results %} ({{ summary.outside_percent }} %){% endif %}</div></div>
@@ -79,6 +81,10 @@
         <option value="">All patients</option>
         {% for name, id in patients %}<option value="{{ id }}">{{ name }}</option>{% endfor %}
       </select>
+      <label for="period-start">From</label>
+      <input type="date" id="period-start">
+      <label for="period-end">to</label>
+      <input type="date" id="period-end">
       <span class="muted"><strong id="chart-count">{{ summary.results }}</strong> results</span>
     </div>
     {{ parts.key() }}
@@ -91,6 +97,10 @@
         <h3>Measured values in {{ analysis.unit }}</h3>
         <div id="chart-values" class="chart"></div>
         <p id="values-note" class="note" hidden></p>
+      </div>
+      <div class="col-12">
+        <h3>Comparison of the patients over time</h3>
+        <div id="chart-compare" class="chart"></div>
       </div>
     </div>
   </div>
@@ -138,13 +148,20 @@
 <script>
   // the values are loaded once from the API, the selection decides which are drawn
   const patientFilter = document.getElementById("patient-filter");
+  const periodStart = document.getElementById("period-start");
+  const periodEnd = document.getElementById("period-end");
   const unit = {{ analysis.unit|tojson }};
   let values = [];
 
   function showCharts() {
-    const shown = values.filter(value => patientFilter.value === "" || String(value.patient_id) === patientFilter.value);
+    // the first 10 characters of value.time are the day
+    const shown = values.filter(value =>
+      (patientFilter.value === "" || String(value.patient_id) === patientFilter.value)
+      && (periodStart.value === "" || value.time.slice(0, 10) >= periodStart.value)
+      && (periodEnd.value === "" || value.time.slice(0, 10) <= periodEnd.value));
     drawFlagPie("chart-flags", countFlags(shown));
     drawValueColumns("chart-values", shown, unit);
+    drawCompareLines("chart-compare", shown, unit);
     document.getElementById("chart-count").textContent = shown.length;
 
     // values like "<3" cannot be drawn, name them under the chart
@@ -155,6 +172,8 @@
   }
 
   patientFilter.addEventListener("change", showCharts);
+  periodStart.addEventListener("change", showCharts);
+  periodEnd.addEventListener("change", showCharts);
 
   getJSON({{ url_for('api_analysis', code=analysis.analysis_code)|tojson }})
     .then(data => { values = data.values; showCharts(); })

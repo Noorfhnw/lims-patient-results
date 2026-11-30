@@ -142,6 +142,35 @@ function drawFlagBars(id, rows, address) {
   });
 }
 
+// bar chart with one bar per person (doctor or technician)
+// rows   = [{id: 3, name: "Andrea Kessler", tests: 60, orders: 17}, ...]
+// series = which numbers are drawn: [{key: "tests", label: "ordered tests", colour: "#1f5f9e"}]
+// a click on a bar opens address + id, for example /search?doctor=3
+function drawPersonBars(id, rows, series, address) {
+  if (rows.length === 0) return showMessage(id, "Nothing to show.");
+
+  showChart(id, () => {
+    const element = document.getElementById(id);
+    element.style.height = (70 + rows.length * 30) + "px";  // one line per person
+    const data = google.visualization.arrayToDataTable(
+      [["Name", ...series.map(s => s.label)], ...rows.map(row => [row.name, ...series.map(s => row[s.key])])]);
+    const chart = new google.visualization.BarChart(element);
+    chart.draw(data, {
+      isStacked: true, colors: series.map(s => s.colour), fontName: FONT, backgroundColor: "transparent",
+      bar: { groupWidth: "62%" }, animation: ANIMATION,
+      legend: { position: "top", alignment: "end", textStyle: { color: INK, fontName: FONT } },
+      chartArea: { left: Math.min(170, element.offsetWidth * 0.45), top: 30, right: 20, bottom: 34 },
+      hAxis: { minValue: 0, format: "0", gridlines: { color: RULE }, minorGridlines: { count: 0 },
+               baselineColor: INK, textStyle: { color: MUTED } },
+      vAxis: { textStyle: { color: INK, fontName: FONT, fontSize: 13 } },
+    });
+    google.visualization.events.addListener(chart, "select", () => {
+      const picked = chart.getSelection()[0];
+      if (picked && picked.row !== null) window.location = address + rows[picked.row].id;
+    });
+  });
+}
+
 // long names are cut
 function shortName(name) {
   return name.length > 30 ? name.slice(0, 27) + "..." : name;
@@ -196,6 +225,7 @@ function drawAgeColumns(id, groups) {
 function tooltip(value, unit, withPatient) {
   let text = withPatient ? value.patient + "\n" : "";
   text += swissDate(value.time) + "\n" + value.value + " " + unit + " (" + (FLAG_TEXT[value.flag] || "no flag") + ")";
+  if (value.technician) text += "\nvalidated by " + value.technician;
   if (value.comment) text += "\n" + value.comment;
   return text;
 }
@@ -264,14 +294,39 @@ function drawCurve(id, values, unit) {
 }
 
 
+// line chart: one line per patient, to compare the patients
+// values = [{time: "2026-10-05 16:53", patient: "Anna Keller", number: 6.9}, ...]   oldest first
+function drawCompareLines(id, values, unit) {
+  const points = values.filter(value => value.number !== null);
+  if (points.length === 0) return showMessage(id, "No values that can be drawn.");
+  const patients = [...new Set(points.map(point => point.patient))];       // every name once
+
+  showChart(id, () => {
+    const element = document.getElementById(id);
+    element.style.height = "340px";
+    const data = new google.visualization.DataTable();
+    data.addColumn("datetime", "Measured");
+    patients.forEach(name => data.addColumn("number", name));
+    // one row per value: the number stands in the column of its patient, the other columns are empty
+    points.forEach(point => data.addRow(
+      [new Date(point.time.replace(" ", "T")), ...patients.map(name => name === point.patient ? point.number : null)]));
+    new google.visualization.LineChart(element).draw(data, {
+      interpolateNulls: true, lineWidth: 2, pointSize: 5, fontName: FONT, backgroundColor: "transparent",
+      legend: { position: "top", maxLines: 3, textStyle: { color: INK, fontName: FONT, fontSize: 12 } },
+      chartArea: { left: 60, top: 64, right: 20, bottom: 40 },
+      hAxis: { format: "dd.MM.", gridlines: { color: RULE }, minorGridlines: { count: 0 }, textStyle: { color: MUTED } },
+      vAxis: { title: unit, titleTextStyle: { color: MUTED, italic: false }, gridlines: { color: RULE },
+               minorGridlines: { count: 0 }, baselineColor: INK, textStyle: { color: MUTED } },
+    });
+  });
+}
+
+
 // ---------- load the numbers from the API and draw ----------
 
 // charts of the search hits. A chart is drawn when the page has a <div> with its id (chart-flags, chart-weeks ...)
-// loadSearchCharts("glucose", true)   glucose results outside the reference range
-async function loadSearchCharts(term, onlyAbnormal) {
-  let url = "/api/search";
-  if (term) url += "/" + encodeURIComponent(term);
-  if (onlyAbnormal) url += "?flag=abnormal";
+// loadCharts("/api/search")   or   loadCharts("/api/search/glucose?start=2026-10-01&end=2026-10-31")
+async function loadCharts(url) {
   const onPage = id => document.getElementById(id) !== null;
   try {
     const data = await getJSON(url);

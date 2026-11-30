@@ -27,6 +27,10 @@
               <td><a class="mono" href="{{ url_for('search', term='718-7') }}">718-7</a></td></tr>
           <tr><td>A diagnosis, by name or ICD-10 code</td><td>The results of the lab orders with this diagnosis.</td>
               <td><a class="mono" href="{{ url_for('search', term='diabetes') }}">diabetes</a> <a class="mono" href="{{ url_for('search', term='I21') }}">I21</a></td></tr>
+          <tr><td>A doctor or a technician, by name</td><td>The results of the tests this doctor ordered, or the results this technician validated.</td>
+              <td><a class="mono" href="{{ url_for('search', term='Kessler') }}">Kessler</a> <a class="mono" href="{{ url_for('search', term='Berisha') }}">Berisha</a></td></tr>
+          <tr><td>A period (from, to)</td><td>Only the results measured in this period. It can be combined with every search term.</td>
+              <td><a class="mono" href="{{ url_for('search', term='glucose', start='2026-10-01', end='2026-10-31') }}">glucose in October</a></td></tr>
           <tr><td>A department</td><td>The results ordered by this department.</td>
               <td><a class="mono" href="{{ url_for('search', term='Cardiology') }}">Cardiology</a></td></tr>
           <tr><td>Nothing</td><td>All validated results.</td>
@@ -65,6 +69,25 @@
       The report of a patient is a cumulative report, like in a hospital information system: one line per
       analysis and one column per lab order. A click on an analysis draws the curve of its values.
     </p>
+
+    <h3 class="mt-4">Units</h3>
+    <div class="table-responsive">
+      <table class="report">
+        <thead><tr><th>Unit</th><th>Name</th><th>UCUM code</th><th>Quantity</th><th>Analyses</th></tr></thead>
+        <tbody>
+          {% for u in units %}
+            <tr>
+              <td>{{ u.symbol }}</td><td>{{ u.unit_name }}</td><td class="mono">{{ u.ucum_code }}</td>
+              <td>{{ u.quantity }}</td><td>{{ u.analyses }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="prose mt-3">
+      UCUM is the standard for writing units that LOINC uses. The units are stored once in the table
+      <span class="mono">units</span>, and every analysis points to its unit.
+    </p>
   </div>
 </section>
 
@@ -75,7 +98,11 @@
   <div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('search', term='glucose') }}">/search/glucose</a><span>Result page for a search term</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('search', term='glucose', flag='abnormal') }}">/search/glucose?flag=abnormal</a><span>Only the hits outside the reference range</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('search', term='glucose', start='2026-10-01', end='2026-10-31') }}">/search/glucose?start=2026-10-01&amp;end=2026-10-31</a><span>Only the hits of a period</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('search', doctor=3) }}">/search?doctor=3</a><span>Results of the tests that one doctor ordered</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('search', technician=2) }}">/search?technician=2</a><span>Results that one technician validated</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('search', page=2) }}">/search?page=2</a><span>Second page of all results</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('staff') }}">/staff</a><span>Doctors and technicians with their numbers</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('diagnosis', code='E11') }}">/diagnosis/E11</a><span>One diagnosis with its patients</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('patient', patient_id=9) }}">/patient/9</a><span>Cumulative laboratory report of one patient</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('analysis', code='GLU') }}">/analysis/GLU</a><span>One analysis with LOINC, UniProt and ChEBI</span></div>
@@ -90,6 +117,10 @@
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_statistics') }}">/api/statistics</a><span>Number of entries in the database</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_search', term='glucose') }}">/api/search/glucose</a><span>Search hits with their statistics</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_search', term='glucose', flag='abnormal') }}">/api/search/glucose?flag=abnormal</a><span>Only the hits outside the reference range</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_search', term='glucose', start='2026-10-01', end='2026-10-31') }}">/api/search/glucose?start=2026-10-01&amp;end=2026-10-31</a><span>Only the hits of a period</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_doctors') }}">/api/doctors</a><span>All doctors with their ordered tests</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_technicians') }}">/api/technicians</a><span>All technicians with their validated and rejected results</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_units') }}">/api/units</a><span>The units with their UCUM code</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_diagnoses') }}">/api/diagnoses</a><span>All diagnoses with their number of patients and results</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_diagnosis', code='E11') }}">/api/diagnoses/E11</a><span>One diagnosis with patients, results and statistics</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_patients') }}">/api/patients</a><span>All patients with their number of results</span></div>

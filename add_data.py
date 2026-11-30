@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # Adds test data to my LIMS database so that the website has more to show:
-# diagnoses and more patients with lab orders.
+# diagnoses, more patients with lab orders and units.
 #
 # python3 add_data.py       connects as MySQL root, like app.py --setup
 # python3 app.py --setup    afterwards, so that the web user can read the new tables
 # python3 app.py --dump     writes the new dump
 #
-# The script runs only once, it stops if the table diagnoses already has rows.
+# The script can be started again, a step that is already done is skipped.
 # All patients are invented. random.seed gives the same data every time.
 
 import random
@@ -81,6 +81,21 @@ DIAGNOSES = [
      "chapter": "Factors influencing health status and contact with health services",
      "department": "Internal Medicine", "age": (20, 70), "patients": 4, "acute": False, "course": "better",
      "tests": {"GLU": None, "CREA": None, "ALT": None, "HGB": None, "WBC": None, "TSH": None}},
+]
+
+# units: symbol, name, UCUM code, quantity
+UNITS = [
+    ("mmol/L",   "millimole per litre",                             "mmol/L",    "substance concentration"),
+    ("µmol/L",   "micromole per litre",                             "umol/L",    "substance concentration"),
+    ("mg/L",     "milligram per litre",                             "mg/L",      "mass concentration"),
+    ("g/L",      "gram per litre",                                  "g/L",       "mass concentration"),
+    ("ng/L",     "nanogram per litre",                              "ng/L",      "mass concentration"),
+    ("mg/L FEU", "milligram fibrinogen equivalent units per litre", "mg{FEU}/L", "mass concentration"),
+    ("U/L",      "enzyme unit per litre",                           "U/L",       "catalytic concentration"),
+    ("mU/L",     "milli international unit per litre",              "m[IU]/L",   "arbitrary concentration"),
+    ("10^9/L",   "billion cells per litre",                         "10*9/L",    "number concentration"),
+    ("%",        "percent",                                         "%",         "fraction"),
+    ("INR",      "international normalized ratio",                  "{INR}",     "ratio"),
 ]
 
 # for the old orders: the first rule that fits gives the diagnosis. (analysis, flag) -> ICD-10 code
@@ -175,6 +190,36 @@ def create_tables(cursor):
             CONSTRAINT fk_od_order     FOREIGN KEY (order_id)   REFERENCES lab_orders (order_id),
             CONSTRAINT fk_od_diagnosis FOREIGN KEY (icd10_code) REFERENCES diagnoses (icd10_code)
         )""")
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS units (
+            unit_id    INT          NOT NULL AUTO_INCREMENT,
+            symbol     VARCHAR(30)  NOT NULL,
+            unit_name  VARCHAR(100) NOT NULL,
+            ucum_code  VARCHAR(30)  NOT NULL,
+            quantity   VARCHAR(50)  NOT NULL,
+            PRIMARY KEY (unit_id),
+            UNIQUE (symbol)
+        )""")
+    # analyses gets a foreign key to units (only if the column is not there yet)
+    cursor.execute("""SELECT COUNT(*) FROM information_schema.columns
+                      WHERE table_schema = DATABASE() AND table_name = 'analyses' AND column_name = 'unit_id'""")
+    if cursor.fetchone()[0] == 0:
+        cursor.execute("""ALTER TABLE analyses
+                          ADD COLUMN unit_id INT NULL,
+                          ADD CONSTRAINT fk_analyses_unit FOREIGN KEY (unit_id) REFERENCES units (unit_id)""")
+
+
+def add_units(cursor):
+    # fill the table units and connect every analysis with its unit
+    for symbol, name, ucum_code, quantity in UNITS:
+        insert(cursor, "units", {"symbol": symbol, "unit_name": name, "ucum_code": ucum_code, "quantity": quantity})
+    # until now the unit was a text in analyses.unit: find the row of units with the same text
+    cursor.execute("UPDATE analyses a JOIN units u ON u.symbol = a.unit SET a.unit_id = u.unit_id")
+    cursor.execute("SELECT analysis_code FROM analyses WHERE unit IS NOT NULL AND unit_id IS NULL")
+    missing = [row[0] for row in cursor.fetchall()]
+    if missing:
+        raise ValueError(f"no unit found for the analyses {missing}: add their unit to UNITS")
+    return len(UNITS)
 
 
 # ---------- step 2: diagnosis for the old orders ----------
@@ -312,48 +357,58 @@ def read_lookup(cursor):
     return lookup
 
 
+def add_diagnoses_and_patients(cursor):
+    for diagnosis in DIAGNOSES:
+        insert(cursor, "diagnoses", {"icd10_code": diagnosis["code"], "diagnosis_name": diagnosis["name"],
+                                     "chapter": diagnosis["chapter"]})
+    old_orders = diagnose_old_orders(cursor)
+
+    lookup = read_lookup(cursor)
+    cursor.execute("SELECT first_name, last_name FROM patients")
+    used_names = set(cursor.fetchall())
+    # the last number of the sample barcodes of every day, so that the new barcodes are unique
+    cursor.execute("SELECT SUBSTRING(sample_barcode, 2, 6), MAX(SUBSTRING(sample_barcode, 8)) "
+                   "FROM samples GROUP BY 1")
+    barcodes = {day: int(number) for day, number in cursor.fetchall()}
+
+    patients = orders = results = 0
+    for diagnosis in DIAGNOSES:
+        for number in range(diagnosis["patients"]):
+            patient_id = new_patient(cursor, diagnosis, used_names)
+            patients += 1
+            previous = {}  # last value of every analysis of this patient
+            for position, time in enumerate(order_times(diagnosis)):
+                results += add_order(cursor, patient_id, diagnosis, time, position == 0, previous,
+                                     lookup, barcodes)
+                orders += 1
+    print(f"ADDED: {len(DIAGNOSES)} diagnoses, a diagnosis for {old_orders} old orders,")
+    print(f"       {patients} patients, {orders} lab orders, {results} validated results")
+
+
+def is_empty(cursor, table):
+    cursor.execute(f"SELECT COUNT(*) FROM {table}")
+    return cursor.fetchone()[0] == 0
+
+
 def main():
     connection = admin_connection()
     cursor = connection.cursor()
     create_tables(cursor)
-
-    cursor.execute("SELECT COUNT(*) FROM diagnoses")
-    if cursor.fetchone()[0] > 0:
-        sys.exit("The diagnoses are already in the database: nothing added.")
-
     try:
-        for diagnosis in DIAGNOSES:
-            insert(cursor, "diagnoses", {"icd10_code": diagnosis["code"], "diagnosis_name": diagnosis["name"],
-                                         "chapter": diagnosis["chapter"]})
-        old_orders = diagnose_old_orders(cursor)
-
-        lookup = read_lookup(cursor)
-        cursor.execute("SELECT first_name, last_name FROM patients")
-        used_names = set(cursor.fetchall())
-        # the last number of the sample barcodes of every day, so that the new barcodes are unique
-        cursor.execute("SELECT SUBSTRING(sample_barcode, 2, 6), MAX(SUBSTRING(sample_barcode, 8)) "
-                       "FROM samples GROUP BY 1")
-        barcodes = {day: int(number) for day, number in cursor.fetchall()}
-
-        patients = orders = results = 0
-        for diagnosis in DIAGNOSES:
-            for number in range(diagnosis["patients"]):
-                patient_id = new_patient(cursor, diagnosis, used_names)
-                patients += 1
-                previous = {}  # last value of every analysis of this patient
-                for position, time in enumerate(order_times(diagnosis)):
-                    results += add_order(cursor, patient_id, diagnosis, time, position == 0, previous,
-                                         lookup, barcodes)
-                    orders += 1
+        if is_empty(cursor, "diagnoses"):
+            add_diagnoses_and_patients(cursor)
+        else:
+            print("The diagnoses and patients are already in the database.")
+        if is_empty(cursor, "units"):
+            print(f"ADDED: {add_units(cursor)} units, every analysis has its unit_id")
+        else:
+            print("The units are already in the database.")
         connection.commit()  # everything or nothing
     except Exception:
         connection.rollback()
         raise
     finally:
         connection.close()
-
-    print(f"ADDED: {len(DIAGNOSES)} diagnoses, a diagnosis for {old_orders} old orders,")
-    print(f"       {patients} patients, {orders} lab orders, {results} validated results")
     print("Next:  python3 app.py --setup   (rights of the web user on the new tables)")
 
 

@@ -2,10 +2,11 @@
 
 This is my final assignment for the lecture "Flask": a web-based user interface for my database
 `Laboratory_Information_Management_System`. My website presents the **validated laboratory results of the patients**.
-A user searches for a patient, a diagnosis or an analysis and gets the results as a table with five charts.
-From there the user opens the cumulative report of a patient (I built it like the lab view of a hospital
-information system) and follows every analysis to its entry in LOINC, UniProt or ChEBI and every diagnosis
-to its entry in ICD-10.
+A user searches for a patient, a diagnosis, an analysis, a doctor or a technician, also in a chosen period,
+and gets the results as a table with five charts. From there the user opens the cumulative report of a patient
+(I built it like the lab view of a hospital information system), sees which doctor ordered how many tests and
+which technician validated the results, and follows every analysis to its entry in LOINC, UniProt or ChEBI and
+every diagnosis to its entry in ICD-10.
 
 ## The assignment and how I solved it
 
@@ -16,10 +17,10 @@ to its entry in ICD-10.
 | Home page: purpose/about text | Short text on the home page, long text on the about page | `/`, `/about` |
 | Home page: statistics of database entries | 8 numbers (patients, orders, results, diagnoses, analyses, LOINC, UniProt, ChEBI) and 3 charts | `/` |
 | Home page: search field with Go button **or** table with links | I did both: a search field with Go button, and tables of all diagnoses and all patients with links | `/` |
-| Result page: result table with search hits | Table with date, patient, analysis, result, flag, diagnosis, LOINC | `/search/<term>` |
+| Result page: result table with search hits | Table with date, patient, analysis, result, flag, diagnosis, doctor who ordered, technician who validated, LOINC | `/search/<term>` |
 | Result page: graphics showing result statistics | 5 charts: reference range (pie), hits per analysis, hits per diagnosis, patients by age and sex, hits per week | `/search/<term>` |
 | Result page: link out to external database entries | Every LOINC number opens the entry at loinc.org | `/search/<term>` |
-| Bonus 1 (+0.5): additional consecutive result pages | Home -> diagnosis -> patient -> analysis, every page links to the next. The search hits are also split into pages of 25 | `/diagnosis/<code>`, `/patient/<id>`, `/analysis/<code>`, `?page=2` |
+| Bonus 1 (+0.5): additional consecutive result pages | Home -> diagnosis -> patient -> analysis, every page links to the next. A page for the doctors and technicians. The search hits are also split into pages of 25 | `/diagnosis/<code>`, `/patient/<id>`, `/analysis/<code>`, `/staff`, `?page=2` |
 | Bonus 1 (+0.5): help/about/contact pages | Three pages in the navigation | `/help`, `/about`, `/contact` |
 | Bonus 2 (+0.5): RESTful API, result page callable directly via URL | Every result page has its own address, and every page has a JSON twin | `/search/glucose`, `/api/search/glucose` |
 
@@ -63,12 +64,13 @@ Then open <http://127.0.0.1:5002> in the browser. Stop the server with `Ctrl+C`.
 | Path | Layer | What it is |
 |---|---|---|
 | `app.py` | Backend | Flask application: setup, database access with Flask-MySQL, SQL queries, the pages and the REST API |
-| `add_data.py` | Database | My script that adds the diagnoses and more test patients to the database (already done, the dump contains them) |
+| `add_data.py` | Database | My script that adds the diagnoses, more test patients and the table of units to the database (already done, the dump contains them) |
 | `templates/base.html` | Frontend | Frame of every page: head, navigation, box "Behind this page", footer |
 | `templates/_parts.html` | Frontend | Jinja macros used on several pages: search form, flag, LOINC link, ICD-10 link |
 | `templates/home.html` | Frontend | Home page |
 | `templates/results.html` | Frontend | Result page of the search |
 | `templates/diagnosis.html` | Frontend | One diagnosis with its patients |
+| `templates/staff.html` | Frontend | Doctors (ordered tests) and technicians (validated results) |
 | `templates/patient.html` | Frontend | Cumulative report of one patient with the curve |
 | `templates/analysis.html` | Frontend | Details of one analysis |
 | `templates/help.html`, `about.html`, `contact.html`, `error.html` | Frontend | Help, about, contact and error page |
@@ -109,8 +111,9 @@ Google Charts draws the five charts
 5. The JavaScript in `charts.js` asks the REST API for the numbers of the charts (`fetch`), receives JSON
    and draws the charts with Google Charts.
 
-I made the charts **dynamic**: when the user chooses a department (home page), a patient (analysis page) or an
-analysis (patient page), the JavaScript loads new numbers and draws the chart again. The page is not loaded again.
+I made the charts **dynamic**: when the user chooses a department (home page), a patient or a period (analysis
+page), an analysis (patient page) or another number (staff page), the JavaScript draws the chart again with
+the new numbers. The page is not loaded again.
 
 ## Pages
 
@@ -118,12 +121,15 @@ analysis (patient page), the JavaScript loads new numbers and draws the chart ag
 |---|---|
 | `/` | Home: title, about text, statistics, search, tables of all diagnoses and patients, list of analyses |
 | `/search` | All validated results |
-| `/search/<term>` | Result page for a term: patient name, patient ID, analysis, diagnosis (name or ICD-10 code), LOINC number or department |
+| `/search/<term>` | Result page for a term: patient name, patient ID, doctor, technician, analysis, diagnosis (name or ICD-10 code), LOINC number or department |
+| `/search/<term>?start=2026-10-01&end=2026-10-31` | Only the hits measured in this period |
+| `/search?doctor=3`, `/search?technician=2` | Results of the tests one doctor ordered, results one technician validated |
 | `/search/<term>?flag=abnormal` | Only the hits outside the reference range |
 | `/search/<term>?page=2` | Next page of the hits (25 per page) |
 | `/diagnosis/<code>` | One diagnosis: charts, its patients, link to ICD-10 |
 | `/patient/<id>` | Cumulative report of one patient: one line per analysis, one column per lab order, curve of the chosen analysis, all orders |
-| `/analysis/<code>` | One analysis: LOINC codes, protein or compound, charts, all results |
+| `/analysis/<code>` | One analysis: unit with UCUM code, LOINC codes, protein or compound, charts (also a comparison of the patients over time), all results |
+| `/staff` | Doctors: who ordered how many tests. Technicians: who validated or rejected how many results, and how long a validation takes |
 | `/help`, `/about`, `/contact` | Help, about and contact |
 
 The search field sends `/search?q=glucose`. Flask forwards this to the address `/search/glucose`.
@@ -136,6 +142,10 @@ I did this so that every result has an address that can be saved or sent.
 | `GET /api/statistics` | Number of entries in the database |
 | `GET /api/search/<term>` | Search hits with their statistics (the numbers of the five charts) |
 | `GET /api/search/<term>?flag=abnormal` | Only the hits outside the reference range |
+| `GET /api/search/<term>?start=2026-10-01&end=2026-10-31` | Only the hits of a period. Also `?doctor=3` and `?technician=2` |
+| `GET /api/doctors` | All doctors with their patients, orders, ordered tests and validated results |
+| `GET /api/technicians` | All technicians with their validated and rejected results |
+| `GET /api/units` | The units with name, UCUM code and analyses |
 | `GET /api/diagnoses` | All diagnoses with their number of patients, orders and results |
 | `GET /api/diagnoses/<code>` | One diagnosis with patients, results and statistics |
 | `GET /api/patients` | All patients with their number of orders and results |
@@ -158,6 +168,7 @@ curl http://127.0.0.1:5002/api/patients/30/analyses/PLT
 | `patients`, `lab_orders`, `samples`, `measurements`, `results`, ... | 24 patients, 42 orders | ETL exercise (week 7) |
 | `loinc_codes`, `uniprot_proteins`, `chebi_compounds` | 35, 13, 5 | Life science databases (week 10) |
 | `diagnoses`, `order_diagnoses` | 14 diagnoses, one per order | New: `add_data.py` |
+| `units` | 11 units with UCUM code, `analyses.unit_id` points to them | New: `add_data.py` |
 | more patients with orders and results | 40 patients, 163 orders, 574 results | New: `add_data.py` |
 
 With `add_data.py` I gave every lab order a diagnosis (ICD-10) and added patients whose values fit their diagnosis:
@@ -168,10 +179,11 @@ show a course. I invented all patients, they are test data.
 
 ![EER diagram of the LIMS database](DB_EER.png)
 
-The database has 18 tables. The path of a result goes from left to right: a doctor orders analyses for a
+The database has 19 tables. The path of a result goes from left to right: a doctor orders analyses for a
 patient (`lab_orders`, `order_items`), the samples arrive in the laboratory (`samples`), an instrument measures
 them (`measurements`) and a technician validates the result (`results`). The red tables hold the reference data
-from LOINC, UniProt and ChEBI. The green tables are new in this assignment: the diagnosis of a lab order.
+from LOINC, UniProt and ChEBI. The green tables are new in this assignment: the diagnosis of a lab order
+and the units of the analyses.
 
 ## Links to external databases
 
@@ -187,7 +199,7 @@ from LOINC, UniProt and ChEBI. The green tables are new in this assignment: the 
 | Risk | Protection |
 |---|---|
 | The web app could change or delete data | My web app connects as `report_user` with the role `report_reader`, which has only `SELECT` rights |
-| Names of doctors and technicians in the browser | `report_reader` can read of `doctors` only the columns `doctor_id` and `department`, and has no rights on `technicians` |
+| Names of doctors and technicians in the browser | The pages show who ordered and who validated, so `report_reader` can read `doctors` and `technicians`. This is test data. With real data these pages would need a login |
 | SQL injection through the search field | The search term is passed as a parameter (`%s`) and never pasted into the SQL text |
 | Script injection through the search term or text from the database | Jinja escapes every value it prints |
 | Password in the code | `--setup` generates the password and stores it in `web_user.cnf`. I listed this file in `.gitignore` |
@@ -200,3 +212,4 @@ from LOINC, UniProt and ChEBI. The green tables are new in this assignment: the 
 - The box "Behind this page" shows SQL statements. I added it for the demo. It is switched off with `SHOW_TRACE = False` in `app.py`.
 - The flag (normal, high, low) comes from the instrument. The database stores no reference ranges.
 - Every lab order has exactly one diagnosis. With several diagnoses per order a result would be counted once per diagnosis.
+- The unit of an analysis is now in the table `units` (`analyses.unit_id`). I kept the old text column `analyses.unit`, because my first web app (`FullStack`) reads it.

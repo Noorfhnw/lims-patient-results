@@ -40,7 +40,7 @@
         <tr><td>3</td><td class="mono">samples</td><td>The tubes that arrive in the laboratory, with barcode and material</td></tr>
         <tr><td>4</td><td class="mono">measurements, instruments</td><td>The measured value, the instrument and its flag (normal, high, low)</td></tr>
         <tr><td>5</td><td class="mono">results, technicians</td><td>The final value after the validation by a technician</td></tr>
-        <tr><td>6</td><td class="mono">analyses</td><td>The catalogue of the laboratory: code, name, unit and material</td></tr>
+        <tr><td>6</td><td class="mono">analyses, units</td><td>The catalogue of the laboratory: code, name, material and unit</td></tr>
       </tbody>
     </table>
   </div>
@@ -112,9 +112,9 @@
       All patients, doctors and results in this database are invented test data. No real person is shown.
     </p>
     <p>
-      The website connects to MySQL as a user that can only read. It cannot change or delete data, and it
-      cannot read the names of doctors and technicians. With real patient data the website would also need a
-      login, so that every doctor sees only their own patients.
+      The website connects to MySQL as a user that can only read. It cannot change or delete data.
+      It shows the names of the doctors who ordered and of the technicians who validated. With real patient
+      data the website would need a login, so that every doctor sees only their own patients.
     </p>
   </div>
 </section>

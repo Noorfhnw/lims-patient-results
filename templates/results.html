@@ -1,20 +1,18 @@
 {% extends "base.html" %}
 {% import "_parts.html" as parts %}
-{% block title %}{% if term %}Results for {{ term }}{% else %}All results{% endif %}{% endblock %}
+{% block title %}{{ heading }}{% endblock %}
 
 {% block content %}
 <section class="page-head">
   <div class="crumbs"><a href="{{ url_for('home') }}">Home</a> / Results</div>
-  <h1>
-    {% if term %}Results for "{{ term }}"{% else %}All validated results{% endif %}
-  </h1>
-  {{ parts.search_form(term, only_abnormal) }}
+  <h1>{{ heading }}</h1>
+  {{ parts.search_form(term, filters) }}
   {% if summary.results %}
     <p>
       <strong>{{ summary.results }}</strong> {{ "result" if summary.results == 1 else "results" }}
       of <strong>{{ summary.patients }}</strong> {{ "patient" if summary.patients == 1 else "patients" }}
       in <strong>{{ summary.analyses }}</strong> {{ "analysis" if summary.analyses == 1 else "analyses" }}.
-      {% if not only_abnormal %}
+      {% if not filters.flag %}
         {{ summary.outside }} of them ({{ summary.outside_percent }} %) are outside the reference range.
       {% else %}
         Only results outside the reference range are shown.
@@ -25,9 +23,9 @@
 
 {% if not summary.results %}
   <div class="empty">
-    Nothing found{% if term %} for "{{ term }}"{% endif %}{% if only_abnormal %} outside the reference range{% endif %}.
-    Search for a patient name, a patient ID, an analysis, a diagnosis, a LOINC number or a department.
-    The <a href="{{ url_for('help_page') }}">help page</a> has examples.
+    Nothing found.
+    Search for a patient, a doctor, a technician, an analysis, a diagnosis, a LOINC number or a department,
+    or choose another period. The <a href="{{ url_for('help_page') }}">help page</a> has examples.
   </div>
 {% else %}
 
@@ -74,7 +72,8 @@
       <table class="report">
         <thead><tr>
           <th>Measured</th><th>Patient</th><th>Analysis</th><th class="num">Result</th><th>Flag</th>
-          <th class="hide-narrow">Diagnosis</th><th>LOINC</th>
+          <th class="hide-narrow">Diagnosis</th><th class="hide-narrow">Ordered by</th>
+          <th class="hide-narrow">Validated by</th><th>LOINC</th>
         </tr></thead>
         <tbody>
           {% for r in rows %}
@@ -86,9 +85,14 @@
               <td>{{ parts.flag(r.flag) }}</td>
               <td class="hide-narrow">
                 {% if r.icd10_code %}
-                  <a class="mono" href="{{ url_for('diagnosis', code=r.icd10_code) }}">{{ r.icd10_code }}</a>
-                  <span class="muted">{{ r.diagnosis|truncate(26) }}</span>
+                  <a href="{{ url_for('diagnosis', code=r.icd10_code) }}" title="{{ r.diagnosis }}">{{ r.icd10_code }}</a>
                 {% endif %}
+              </td>
+              <td class="hide-narrow">
+                {% if r.doctor %}<a href="{{ url_for('search', doctor=r.doctor_id) }}">{{ r.doctor }}</a>{% endif %}
+              </td>
+              <td class="hide-narrow">
+                <a href="{{ url_for('search', technician=r.technician_id) }}">{{ r.technician }}</a>
               </td>
               <td>{{ parts.loinc(r.loinc_num) }}</td>
             </tr>
@@ -97,27 +101,26 @@
       </table>
     </div>
 
-    {# links to the other pages #}
+    {# links to the other pages, **filters keeps the filters in the address #}
     {% if pages > 1 %}
-      {% set flag = "abnormal" if only_abnormal else None %}
       <nav class="pager" aria-label="Pages of the search hits">
         <span class="info">Page</span>
         {% for number in range(1, pages + 1) %}
           {% if number == page %}
             <span class="current" aria-current="page">{{ number }}</span>
           {% else %}
-            <a href="{{ url_for('search', term=term or None, flag=flag, page=number) }}">{{ number }}</a>
+            <a href="{{ url_for('search', term=term or None, page=number, **filters) }}">{{ number }}</a>
           {% endif %}
         {% endfor %}
         {% if page < pages %}
-          <a href="{{ url_for('search', term=term or None, flag=flag, page=page + 1) }}">next</a>
+          <a href="{{ url_for('search', term=term or None, page=page + 1, **filters) }}">next</a>
         {% endif %}
       </nav>
     {% endif %}
 
     <p class="examples mt-3">
       The same hits as JSON:
-      <a href="{{ url_for('api_search', term=term or None, flag='abnormal' if only_abnormal else None) }}">/api/search{% if term %}/{{ term }}{% endif %}{% if only_abnormal %}?flag=abnormal{% endif %}</a>
+      <a href="{{ url_for('api_search', term=term or None, **filters) }}">/api/search{% if term %}/{{ term }}{% endif %}{% if filters %}?{{ filters|urlencode }}{% endif %}</a>
     </p>
   </div>
 </section>
@@ -127,8 +130,8 @@
 {% block scripts %}
 {% if summary.results %}
 <script>
-  // the charts load their numbers from the API, for example /api/search/glucose
-  loadSearchCharts({{ term|tojson }}, {{ only_abnormal|tojson }});
+  // the charts load their numbers from the API with the same term and filters
+  loadCharts({{ url_for('api_search', term=term or None, **filters)|tojson }});
 </script>
 {% endif %}
 {% endblock %}

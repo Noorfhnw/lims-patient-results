@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Doctors and technicians{% endblock %}
+
+{# doctors and technicians #}
+
+{% block content %}
+<section class="page-head">
+  <div class="crumbs"><a href="{{ url_for('home') }}">Home</a> / Staff</div>
+  <h1>Doctors and technicians</h1>
+</section>
+
+<!-- doctors -->
+<section class="block">
+  <div class="block-head">
+    <h2>Doctors: who ordered how many tests</h2>
+  </div>
+  <div>
+    <div class="toolbar">
+      <label for="doctor-number">Show</label>
+      <select id="doctor-number">
+        <option value="tests">Ordered tests</option>
+        <option value="orders">Lab orders</option>
+        <option value="patients">Patients</option>
+        <option value="results">Validated results</option>
+      </select>
+    </div>
+    <div id="chart-doctors" class="chart"></div>
+
+    <div class="table-responsive mt-3">
+      <table class="report">
+        <thead><tr>
+          <th>Doctor</th><th>Department</th><th class="num">Patients</th><th class="num">Lab orders</th>
+          <th class="num">Ordered tests</th><th class="num">Validated results</th>
+        </tr></thead>
+        <tbody>
+          {% for d in doctors %}
+            <tr>
+              <td><a href="{{ url_for('search', doctor=d.doctor_id) }}">{{ d.name }}</a></td>
+              <td>{{ d.department }}</td>
+              <td class="num">{{ d.patients }}</td>
+              <td class="num">{{ d.orders }}</td>
+              <td class="num">{{ d.tests }}</td>
+              <td class="num">{{ d.results }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="examples mt-3">
+      The doctors as JSON: <a href="{{ url_for('api_doctors') }}">{{ url_for('api_doctors') }}</a>
+    </p>
+  </div>
+</section>
+
+<!-- technicians -->
+<section class="block">
+  <div class="block-head">
+    <h2>Technicians: who validated the results</h2>
+  </div>
+  <div>
+    <div id="chart-technicians" class="chart"></div>
+
+    <div class="table-responsive mt-3">
+      <table class="report">
+        <thead><tr>
+          <th>Technician</th><th class="num">Validated</th><th class="num">Rejected</th>
+          <th class="num">Minutes from measurement to validation</th><th>Last validation</th>
+        </tr></thead>
+        <tbody>
+          {% for t in technicians %}
+            <tr>
+              <td><a href="{{ url_for('search', technician=t.technician_id) }}">{{ t.name }}</a></td>
+              <td class="num">{{ t.validated }}</td>
+              <td class="num">{{ t.rejected }}</td>
+              <td class="num">{{ t.minutes if t.minutes is not none else "" }}</td>
+              <td class="mono nowrap">{{ t.last_validation|minute }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="examples mt-3">
+      A technician checks every measured value and validates or rejects it. Only validated results are shown on the other pages.
+      The technicians as JSON: <a href="{{ url_for('api_technicians') }}">{{ url_for('api_technicians') }}</a>
+    </p>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // doctors: the numbers are loaded once, the selection decides which one the bars show
+  const doctorNumber = document.getElementById("doctor-number");
+  let doctors = [];
+
+  function showDoctors() {
+    const label = doctorNumber.options[doctorNumber.selectedIndex].text;
+    const sorted = [...doctors].sort((a, b) => b[doctorNumber.value] - a[doctorNumber.value]);
+    drawPersonBars("chart-doctors", sorted, [{ key: doctorNumber.value, label: label, colour: "#1f5f9e" }],
+                   "/search?doctor=");
+  }
+
+  doctorNumber.addEventListener("change", showDoctors);
+
+  getJSON({{ url_for('api_doctors')|tojson }})
+    .then(data => { doctors = data.map(doctor => ({ ...doctor, id: doctor.doctor_id })); showDoctors(); })
+    .catch(error => showMessage("chart-doctors", "The chart could not be loaded: " + error.message));
+
+  // technicians: validated and rejected results
+  getJSON({{ url_for('api_technicians')|tojson }})
+    .then(data => drawPersonBars(
+      "chart-technicians", data.map(technician => ({ ...technician, id: technician.technician_id })),
+      [{ key: "validated", label: "validated", colour: "#198754" }, { key: "rejected", label: "rejected", colour: "#dc3545" }],
+      "/search?technician="))
+    .catch(error => showMessage("chart-technicians", "The chart could not be loaded: " + error.message));
+</script>
+{% endblock %}

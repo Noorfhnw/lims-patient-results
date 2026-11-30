@@ -16,7 +16,7 @@
     <a class="brand" href="{{ url_for('home') }}">LIMS Patient Results</a>
     <nav>
       {# request.endpoint is the name of the Flask function that answers this page #}
-      {% for endpoint, text in [("home", "Home"), ("search", "Results"), ("help_page", "Help"),
+      {% for endpoint, text in [("home", "Home"), ("search", "Results"), ("staff", "Staff"), ("help_page", "Help"),
                                 ("about", "About"), ("contact", "Contact")] %}
         <a href="{{ url_for(endpoint) }}" {% if request.endpoint == endpoint %}class="active"{% endif %}>{{ text }}</a>
       {% endfor %}

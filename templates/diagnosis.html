@@ -95,7 +95,7 @@
 {% if summary.results %}
 <script>
   // The search for an ICD-10 code returns the results of this diagnosis:  /api/search/E11
-  loadSearchCharts({{ diagnosis.icd10_code|tojson }}, false);
+  loadCharts({{ url_for('api_search', term=diagnosis.icd10_code)|tojson }});
 </script>
 {% endif %}
 {% endblock %}

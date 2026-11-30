@@ -33,13 +33,14 @@
 {% endmacro %}
 
 {# search field with Go button #}
-{% macro search_form(term="", only_abnormal=False) %}
+{% macro search_form(term="", filters={}) %}
   <form class="search" action="{{ url_for('search') }}" method="get" role="search">
-    <label class="prompt" for="q">search&gt;</label>
-    <input id="q" name="q" type="search" value="{{ term }}" autocomplete="off"
-           placeholder="patient, analysis, diagnosis, LOINC number or department">
+    <input id="q" name="q" type="search" value="{{ term }}" autocomplete="off" aria-label="Search"
+           placeholder="patient, doctor, technician, analysis, diagnosis or LOINC number">
+    <label class="only">from <input type="date" name="start" value="{{ filters.start }}"></label>
+    <label class="only">to <input type="date" name="end" value="{{ filters.end }}"></label>
     <label class="only">
-      <input type="checkbox" name="flag" value="abnormal" {% if only_abnormal %}checked{% endif %}>
+      <input type="checkbox" name="flag" value="abnormal" {% if filters.flag %}checked{% endif %}>
       outside range only
     </label>
     <button type="submit">Go</button>

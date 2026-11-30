@@ -138,7 +138,7 @@
         <div class="order-head">
           <span class="code">Order {{ order.order_id }}</span>
           <span>{{ order.order_time|minute }}</span>
-          <span>{{ order.department }}</span>
+          <span>ordered by <a href="{{ url_for('search', doctor=order.doctor_id) }}">{{ order.doctor }}</a>, {{ order.department }}</span>
           {% if order.icd10_code %}
             <span><a href="{{ url_for('diagnosis', code=order.icd10_code) }}">{{ order.icd10_code }} {{ order.diagnosis }}</a></span>
           {% endif %}
@@ -150,7 +150,7 @@
             <table class="report">
               <thead><tr>
                 <th>Analysis</th><th class="num">Result</th><th>Flag</th><th class="hide-narrow">Material</th>
-                <th class="hide-narrow">Measured</th><th>LOINC</th>
+                <th class="hide-narrow">Measured</th><th class="hide-narrow">Validated by</th><th>LOINC</th>
               </tr></thead>
               <tbody>
                 {% for r in order.results %}
@@ -163,6 +163,10 @@
                     <td>{{ parts.flag(r.flag) }}</td>
                     <td class="hide-narrow">{{ parts.tube(r.sample_type) }}</td>
                     <td class="mono nowrap hide-narrow">{{ r.measurement_time|minute }}</td>
+                    <td class="hide-narrow">
+                      <a href="{{ url_for('search', technician=r.technician_id) }}">{{ r.technician }}</a>,
+                      <span class="mono nowrap">{{ r.validation_time|minute }}</span>
+                    </td>
                     <td>{{ parts.loinc(r.loinc_num) }}</td>
                   </tr>
                 {% endfor %}

@@ -43,6 +43,7 @@
       <a href="{{ url_for('search', term='TROP') }}">TROP</a>
       <a href="{{ url_for('search', term='718-7') }}">718-7</a>
       <a href="{{ url_for('search', term='Cardiology') }}">Cardiology</a>
+      <a href="{{ url_for('search', term='glucose', start='2026-10-01', end='2026-10-31') }}">glucose in October</a>
       <a href="{{ url_for('search') }}">all results</a>
     </p>
   </div>
@@ -160,7 +161,7 @@
   const department = document.getElementById("department");
 
   async function showCharts() {
-    const data = await loadSearchCharts(department.value, false);
+    const data = await loadCharts("/api/search" + (department.value ? "/" + encodeURIComponent(department.value) : ""));
     if (data) document.getElementById("chart-count").textContent = data.summary.results;
   }
 

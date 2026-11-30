@@ -62,10 +62,11 @@ a:hover { color: var(--navy); }
 
 /* search */
 .search         { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
-.search .prompt { display: none; }
 .search input[type=search] { flex: 1 1 240px; min-width: 0; border: 1px solid #adb5bd; border-radius: 4px;
                   background: #fff; font-size: 1rem; padding: 7px 10px; color: var(--text); }
 .search input[type=search]:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+.search input[type=date], .toolbar input[type=date] { border: 1px solid #adb5bd; border-radius: 4px;
+                  background: #fff; font-size: .9rem; padding: 4px 6px; color: var(--text); }
 .search .only   { font-size: .9rem; color: var(--muted); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .search button  { background: var(--primary); color: #fff; border: 0; border-radius: 4px; font-weight: 600;
                   padding: 8px 22px; cursor: pointer; }
