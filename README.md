@@ -167,9 +167,9 @@ curl http://127.0.0.1:5002/api/patients/30/analyses/PLT
 |---|---|---|
 | `patients`, `lab_orders`, `samples`, `measurements`, `results`, ... | 24 patients, 42 orders | ETL exercise (week 7) |
 | `loinc_codes`, `uniprot_proteins`, `chebi_compounds` | 35, 13, 5 | Life science databases (week 10) |
-| `diagnoses`, `order_diagnoses` | 14 diagnoses, one per order | New: `add_data.py` |
-| `units` | 11 units with UCUM code, `analyses.unit_id` points to them | New: `add_data.py` |
-| more patients with orders and results | 40 patients, 163 orders, 574 results | New: `add_data.py` |
+| `diagnoses`, `order_diagnoses` | 14 diagnoses, one per order | `add_data.py` |
+| `units` | 11 units with UCUM code, `analyses.unit_id` points to them | `add_data.py` |
+| more patients with orders and results | 40 patients, 163 orders, 574 results | `add_data.py` |
 
 With `add_data.py` I gave every lab order a diagnosis (ICD-10) and added patients whose values fit their diagnosis:
 a diabetes patient has a high glucose that gets better from order to order. So the curves on the patient page
@@ -182,8 +182,7 @@ show a course. I invented all patients, they are test data.
 The database has 19 tables. The path of a result goes from left to right: a doctor orders analyses for a
 patient (`lab_orders`, `order_items`), the samples arrive in the laboratory (`samples`), an instrument measures
 them (`measurements`) and a technician validates the result (`results`). The red tables hold the reference data
-from LOINC, UniProt and ChEBI. The green tables are new in this assignment: the diagnosis of a lab order
-and the units of the analyses.
+from LOINC, UniProt and ChEBI.
 
 ## Links to external databases
 
