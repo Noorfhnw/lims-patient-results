@@ -191,6 +191,75 @@ RESULTS = """
 """
 
 
+def like_text(term):
+    # % and _ typed by the user should be normal characters in LIKE
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+# suggestions for the search field: everything whose name starts with the term, with its type
+MATCHES = """
+    (SELECT 'Patient' AS type, CONCAT(first_name, ' ', last_name) AS text, patient_id AS id
+     FROM patients
+     WHERE CONCAT(' ', first_name, ' ', last_name) LIKE %s OR patient_id = %s
+     ORDER BY last_name, first_name LIMIT 5)
+    UNION ALL
+    (SELECT 'Doctor', CONCAT_WS(', ', CONCAT(first_name, ' ', last_name), department), doctor_id
+     FROM doctors
+     WHERE CONCAT(' ', first_name, ' ', last_name) LIKE %s
+     ORDER BY last_name, first_name LIMIT 5)
+    UNION ALL
+    (SELECT 'Technician', CONCAT(first_name, ' ', last_name), technician_id
+     FROM technicians
+     WHERE CONCAT(' ', first_name, ' ', last_name) LIKE %s
+     ORDER BY last_name, first_name LIMIT 5)
+    UNION ALL
+    (SELECT 'Analysis', CONCAT(analysis_name, ' (', analysis_code, ')'), analysis_code
+     FROM analyses
+     WHERE CONCAT(' ', analysis_name) LIKE %s OR analysis_code LIKE %s
+     ORDER BY analysis_name LIMIT 5)
+    UNION ALL
+    (SELECT 'Diagnosis', CONCAT(icd10_code, ' ', diagnosis_name), icd10_code
+     FROM diagnoses
+     WHERE CONCAT(' ', diagnosis_name) LIKE %s OR icd10_code LIKE %s
+     ORDER BY icd10_code LIMIT 5)
+    UNION ALL
+    (SELECT DISTINCT 'Department', department, department
+     FROM doctors
+     WHERE CONCAT(' ', department) LIKE %s
+     ORDER BY department LIMIT 5)
+    UNION ALL
+    (SELECT 'LOINC', CONCAT(l.loinc_num, ' ', l.long_common_name), a.analysis_code
+     FROM loinc_codes l
+     JOIN analyses a ON a.analysis_id = l.analysis_id
+     WHERE l.loinc_num LIKE %s
+     ORDER BY l.loinc_num LIMIT 5)
+"""
+
+
+def find_matches(term):
+    # suggestions for a term: type, name and the address of its page
+    if not term:
+        return []
+    starts = "% " + like_text(term) + "%"  # a word of the name starts with the term
+    prefix = like_text(term) + "%"  # a code starts with the term
+    number = int(term) if term.isdecimal() else 0  # a number can be a patient ID
+    rows = query(MATCHES, [starts, number, starts, starts, starts, prefix, starts, prefix, starts, prefix])
+    for row in rows:
+        if row["type"] == "Patient":
+            row["url"] = url_for("patient", patient_id=row["id"])
+        elif row["type"] == "Doctor":
+            row["url"] = url_for("search", doctor=row["id"])
+        elif row["type"] == "Technician":
+            row["url"] = url_for("search", technician=row["id"])
+        elif row["type"] in ("Analysis", "LOINC"):
+            row["url"] = url_for("analysis", code=row["id"])
+        elif row["type"] == "Diagnosis":
+            row["url"] = url_for("diagnosis", code=row["id"])
+        else:  # department
+            row["url"] = url_for("search", term=row["id"])
+    return rows
+
+
 def find_results(term="", filters=None):
     # the search: validated results that match the term and the filters
     # filters is a dictionary like {"flag": "abnormal", "start": "2026-09-01", "doctor": 3}
@@ -201,8 +270,7 @@ def find_results(term="", filters=None):
         sql += " AND p.patient_id = %s"
         params.append(int(term))
     elif term:
-        escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        like = f"%{escaped}%"  # % and _ of the user are normal characters
+        like = "%" + like_text(term) + "%"
         sql += """ AND (CONCAT(p.first_name, ' ', p.last_name) LIKE %s
                         OR CONCAT(d.first_name, ' ', d.last_name) LIKE %s
                         OR CONCAT(t.first_name, ' ', t.last_name) LIKE %s
@@ -562,6 +630,7 @@ def search(term=""):
     page = min(max(page, 1), pages)
     first = (page - 1) * PAGE_SIZE
     return render_template("results.html", term=term, filters=filters, heading=search_heading(term, filters),
+                           matches=find_matches(term),
                            rows=rows[first:first + PAGE_SIZE], first_row=first + 1,
                            page=page, pages=pages, summary=summary(rows))
 
@@ -704,6 +773,12 @@ def api_search(term=""):
     data.update(chart_numbers(rows))
     data["results"] = rows
     return as_json(data)
+
+
+@app.route("/api/suggest/<path:term>")
+def api_suggest(term):
+    # suggestions for the search field
+    return as_json(find_matches(term.strip()))
 
 
 @app.route("/api/doctors")

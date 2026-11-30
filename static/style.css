@@ -20,6 +20,7 @@ a       { color: var(--primary); }
 a:hover { color: var(--navy); }
 .wrap   { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
 .mono   { font-variant-numeric: tabular-nums; }
+a.out   { white-space: nowrap; }
 .muted  { color: var(--muted); }
 .label-text { font-size: .8rem; font-weight: 600; color: var(--muted); }
 
@@ -46,8 +47,8 @@ a:hover { color: var(--navy); }
 .figure .value  { font-size: 1.9rem; font-weight: 700; line-height: 1.2; color: var(--primary); }
 
 /* box with a header */
-.block          { background: var(--card); border: 1px solid var(--line); border-radius: 6px; margin-top: 18px; overflow: hidden; }
-.block-head     { background: var(--head); border-bottom: 1px solid var(--line); padding: 10px 16px; }
+.block          { background: var(--card); border: 1px solid var(--line); border-radius: 6px; margin-top: 18px; }
+.block-head     { background: var(--head); border-bottom: 1px solid var(--line); border-radius: 6px 6px 0 0; padding: 10px 16px; }
 .block-head h2  { font-size: 1.1rem; font-weight: 600; margin: 0; }
 .block-head p   { color: var(--muted); font-size: .9rem; margin: 2px 0 0; }
 .block > :last-child { padding: 16px; }
@@ -62,8 +63,16 @@ a:hover { color: var(--navy); }
 
 /* search */
 .search         { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
-.search input[type=search] { flex: 1 1 240px; min-width: 0; border: 1px solid #adb5bd; border-radius: 4px;
+.search-field   { position: relative; flex: 1 1 240px; min-width: 0; }
+.search input[type=search] { width: 100%; border: 1px solid #adb5bd; border-radius: 4px;
                   background: #fff; font-size: 1rem; padding: 7px 10px; color: var(--text); }
+/* list of suggestions under the search field */
+.suggestions    { position: absolute; z-index: 10; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 4px 0;
+                  list-style: none; background: #fff; border: 1px solid #adb5bd; border-radius: 4px;
+                  box-shadow: 0 4px 10px rgba(0, 0, 0, .12); max-height: 330px; overflow-y: auto; }
+.suggestions a  { display: flex; gap: 10px; padding: 5px 10px; color: var(--text); text-decoration: none; }
+.suggestions a:hover, .suggestions a.chosen { background: #eaf2fb; }
+.suggestions .type { flex: 0 0 88px; color: var(--muted); font-size: .85rem; }
 .search input[type=search]:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
 .search input[type=date], .toolbar input[type=date] { border: 1px solid #adb5bd; border-radius: 4px;
                   background: #fff; font-size: .9rem; padding: 4px 6px; color: var(--text); }

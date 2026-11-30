@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_parts.html" as parts %}
 {% block title %}Doctors and technicians{% endblock %}
 
 {# doctors and technicians #}
@@ -7,6 +8,7 @@
 <section class="page-head">
   <div class="crumbs"><a href="{{ url_for('home') }}">Home</a> / Staff</div>
   <h1>Doctors and technicians</h1>
+  {{ parts.search_form() }}
 </section>
 
 <!-- doctors -->

@@ -35,8 +35,11 @@
 {# search field with Go button #}
 {% macro search_form(term="", filters={}) %}
   <form class="search" action="{{ url_for('search') }}" method="get" role="search">
-    <input id="q" name="q" type="search" value="{{ term }}" autocomplete="off" aria-label="Search"
-           placeholder="patient, doctor, technician, analysis, diagnosis or LOINC number">
+    <div class="search-field">
+      <input id="q" name="q" type="search" value="{{ term }}" autocomplete="off" aria-label="Search"
+             placeholder="patient, doctor, technician, analysis, diagnosis or LOINC number">
+      <ul id="suggestions" class="suggestions" hidden></ul>
+    </div>
     <label class="only">from <input type="date" name="start" value="{{ filters.start }}"></label>
     <label class="only">to <input type="date" name="end" value="{{ filters.end }}"></label>
     <label class="only">

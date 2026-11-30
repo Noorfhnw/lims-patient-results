@@ -16,7 +16,8 @@ every diagnosis to its entry in ICD-10.
 | Home page: title | "Patient results of the laboratory" | `/` |
 | Home page: purpose/about text | Short text on the home page, long text on the about page | `/`, `/about` |
 | Home page: statistics of database entries | 8 numbers (patients, orders, results, diagnoses, analyses, LOINC, UniProt, ChEBI) and 3 charts | `/` |
-| Home page: search field with Go button **or** table with links | I did both: a search field with Go button, and tables of all diagnoses and all patients with links | `/` |
+| Home page: search field with Go button **or** table with links | I did both: a search field with Go button that suggests while the user types (first the type, then the name), and tables of all diagnoses and all patients with links | `/` |
+| Result page: what was found | A table "Found" names first what the term is (patient, doctor, analysis ...), each with the link to its page | `/search/<term>` |
 | Result page: result table with search hits | Table with date, patient, analysis, result, flag, diagnosis, doctor who ordered, technician who validated, LOINC | `/search/<term>` |
 | Result page: graphics showing result statistics | 5 charts: reference range (pie), hits per analysis, hits per diagnosis, patients by age and sex, hits per week | `/search/<term>` |
 | Result page: link out to external database entries | Every LOINC number opens the entry at loinc.org | `/search/<term>` |
@@ -76,6 +77,7 @@ Then open <http://127.0.0.1:5002> in the browser. Stop the server with `Ctrl+C`.
 | `templates/help.html`, `about.html`, `contact.html`, `error.html` | Frontend | Help, about, contact and error page |
 | `static/style.css` | Frontend | Colours and boxes (the rest is Bootstrap) |
 | `static/charts.js` | Frontend | The charts (Google Charts) and the calls to the API |
+| `static/search.js` | Frontend | The suggestions under the search field |
 | `lims_dump.sql` | Database | Dump of the database, written by `python3 app.py --dump` |
 | `DB_EER.png` | Database | EER diagram of the database |
 | `web_user.cnf` | | Login of the web user, written by `--setup` (private, not on GitHub) |
@@ -129,7 +131,7 @@ the new numbers. The page is not loaded again.
 | `/diagnosis/<code>` | One diagnosis: charts, its patients, link to ICD-10 |
 | `/patient/<id>` | Cumulative report of one patient: one line per analysis, one column per lab order, curve of the chosen analysis, all orders |
 | `/analysis/<code>` | One analysis: unit with UCUM code, LOINC codes, protein or compound, charts (also a comparison of the patients over time), all results |
-| `/staff` | Doctors: who ordered how many tests. Technicians: who validated or rejected how many results, and how long a validation takes |
+| `/staff` | Search field. Doctors: who ordered how many tests. Technicians: who validated or rejected how many results, and how long a validation takes |
 | `/help`, `/about`, `/contact` | Help, about and contact |
 
 The search field sends `/search?q=glucose`. Flask forwards this to the address `/search/glucose`.
@@ -143,6 +145,7 @@ I did this so that every result has an address that can be saved or sent.
 | `GET /api/search/<term>` | Search hits with their statistics (the numbers of the five charts) |
 | `GET /api/search/<term>?flag=abnormal` | Only the hits outside the reference range |
 | `GET /api/search/<term>?start=2026-10-01&end=2026-10-31` | Only the hits of a period. Also `?doctor=3` and `?technician=2` |
+| `GET /api/suggest/<letters>` | What starts with these letters: type, name and address. The search field uses it |
 | `GET /api/doctors` | All doctors with their patients, orders, ordered tests and validated results |
 | `GET /api/technicians` | All technicians with their validated and rejected results |
 | `GET /api/units` | The units with name, UCUM code and analyses |

@@ -21,8 +21,27 @@
   {% endif %}
 </section>
 
+<!-- what was found: type and name -->
+{% if matches %}
+<section class="block">
+  <div class="block-head">
+    <h2>Found</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="report">
+      <thead><tr><th>Type</th><th>Name</th></tr></thead>
+      <tbody>
+        {% for match in matches %}
+          <tr><td>{{ match.type }}</td><td><a href="{{ match.url }}">{{ match.text }}</a></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
 {% if not summary.results %}
-  <div class="empty">
+  <div class="empty mt-3">
     Nothing found.
     Search for a patient, a doctor, a technician, an analysis, a diagnosis, a LOINC number or a department,
     or choose another period. The <a href="{{ url_for('help_page') }}">help page</a> has examples.
