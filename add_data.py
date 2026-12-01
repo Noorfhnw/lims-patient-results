@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Adds test data to my LIMS database so that the website has more to show:
-# diagnoses, more patients with lab orders, units and more analyses.
+# diagnoses, more patients with lab orders, units, more analyses and the red blood count.
 #
 # python3 add_data.py       connects as MySQL root, like app.py --setup
 # python3 app.py --setup    afterwards, so that the web user can read the new tables
@@ -39,6 +39,9 @@ ANALYSES = {
     "TRIG":  (0.4, 1.7, 1, [1, 2]),   "AST":   (0, 40, 0, [1, 2]),     "GGT":  (0, 60, 0, [1, 2]),
     "BILI":  (3, 21, 0, [1, 2]),      "UREA":  (2.5, 7.8, 1, [1, 2]),  "CA":   (2.15, 2.55, 2, [1, 2]),
     "FERR":  (30, 300, 0, [3]),       "FT4":   (12, 22, 1, [3]),       "BNP":  (0, 125, 0, [3]),
+    # the red blood count of step 6
+    "ERY":   (4.0, 5.8, 2, [4, 5]),   "HCT":   (36, 50, 1, [4, 5]),    "MCV":  (80, 98, 0, [4, 5]),
+    "MCH":   (27, 33, 1, [4, 5]),     "MCHC":  (320, 360, 0, [4, 5]),
 }
 
 # one entry per diagnosis
@@ -108,6 +111,9 @@ UNITS = [
     ("INR",      "international normalized ratio",                  "{INR}",     "ratio"),
     ("µg/L",     "microgram per litre",                             "ug/L",      "mass concentration"),
     ("pmol/L",   "picomole per litre",                              "pmol/L",    "substance concentration"),
+    ("10^12/L",  "trillion cells per litre",                        "10*12/L",   "number concentration"),
+    ("fL",       "femtolitre",                                      "fL",        "volume"),
+    ("pg",       "picogram",                                        "pg",        "mass"),
 ]
 
 # step 5, new analyses: code, name, unit, material, LOINC number
@@ -124,6 +130,15 @@ NEW_ANALYSES = [
     ("FERR", "Ferritin",                   "µg/L",   "Serum", "2276-4"),
     ("FT4",  "Free thyroxine",             "pmol/L", "Serum", "14920-3"),
     ("BNP",  "NT-proBNP",                  "ng/L",   "Serum", "33762-6"),
+]
+
+# step 6, red blood count (same tube as the hemoglobin)
+BLOOD_COUNT = [
+    ("ERY",  "Erythrocytes",                              "10^12/L", "EDTA blood", "789-8"),
+    ("HCT",  "Hematocrit",                                "%",       "EDTA blood", "4544-3"),
+    ("MCV",  "Mean corpuscular volume",                   "fL",      "EDTA blood", "787-2"),
+    ("MCH",  "Mean corpuscular hemoglobin",               "pg",      "EDTA blood", "785-6"),
+    ("MCHC", "Mean corpuscular hemoglobin concentration", "g/L",     "EDTA blood", "786-4"),
 ]
 
 # which of the new analyses are ordered for which diagnosis
@@ -353,7 +368,8 @@ def add_order(cursor, patient_id, diagnosis, time, first_order, previous, lookup
     return len(codes)
 
 
-def add_result(cursor, order_id, order_time, code, limits, course, previous, first_order, samples, lookup, barcodes):
+def add_result(cursor, order_id, order_time, code, limits, course, previous, first_order, samples, lookup,
+               barcodes, value=None):
     # one analysis of an order: order item, sample, measurement, result and transmissions
     analysis_id, material = lookup["analyses"][code]
     item_id = insert(cursor, "order_items", {"order_id": order_id, "analysis_id": analysis_id,
@@ -369,7 +385,8 @@ def add_result(cursor, order_id, order_time, code, limits, course, previous, fir
         samples[material] = (sample_id, received)
     sample_id, received = samples[material]
 
-    value = next_value(code, limits, previous.get(code), course)
+    if value is None:
+        value = next_value(code, limits, previous.get(code), course)
     previous[code] = value
     text = as_text(code, value)
     measured = minutes(received, 20, 150)
@@ -471,22 +488,27 @@ def fetch_loinc(loinc_num):
             "units": [unit["unit"] for unit in (extra["units"][position] or []) if unit.get("unit")]}
 
 
+def add_analysis(cursor, code, name, unit, material, loinc_num):
+    # one new analysis with its unit and its LOINC code from the API
+    unit_id = unit_id_of(cursor, unit)
+    analysis_id = insert(cursor, "analyses", {"analysis_code": code, "analysis_name": name, "unit": unit,
+                                              "sample_type": material, "unit_id": unit_id})
+    loinc = fetch_loinc(loinc_num)
+    cursor.execute("SELECT ucum_code FROM units WHERE unit_id = %s", (unit_id,))
+    same_unit = cursor.fetchone()[0] in loinc["units"]  # LOINC uses the same unit as the lab
+    insert(cursor, "loinc_codes", {
+        "loinc_num": loinc_num, "analysis_id": analysis_id, "long_common_name": loinc["long_common_name"],
+        "short_name": loinc["short_name"], "component": loinc["component"], "property": loinc["property"],
+        "method": loinc["method"], "loinc_unit": loinc["units"][0] if loinc["units"] else None,
+        "unit_matches_lab": 1 if same_unit else 0, "is_preferred": 1,
+        "loaded_at": datetime.now().replace(microsecond=0)})
+
+
 def add_more_analyses(cursor):
     # twelve more analyses with LOINC code, and results for them in the orders of step 3
     random.seed(2027)  # own seed, so the step gives the same data when it runs alone
-    loaded_at = datetime.now().replace(microsecond=0)
     for code, name, unit, material, loinc_num in NEW_ANALYSES:
-        unit_id = unit_id_of(cursor, unit)
-        analysis_id = insert(cursor, "analyses", {"analysis_code": code, "analysis_name": name, "unit": unit,
-                                                  "sample_type": material, "unit_id": unit_id})
-        loinc = fetch_loinc(loinc_num)
-        cursor.execute("SELECT ucum_code FROM units WHERE unit_id = %s", (unit_id,))
-        same_unit = cursor.fetchone()[0] in loinc["units"]           # LOINC uses the same unit as the lab
-        insert(cursor, "loinc_codes", {
-            "loinc_num": loinc_num, "analysis_id": analysis_id, "long_common_name": loinc["long_common_name"],
-            "short_name": loinc["short_name"], "component": loinc["component"], "property": loinc["property"],
-            "method": loinc["method"], "loinc_unit": loinc["units"][0] if loinc["units"] else None,
-            "unit_matches_lab": 1 if same_unit else 0, "is_preferred": 1, "loaded_at": loaded_at})
+        add_analysis(cursor, code, name, unit, material, loinc_num)
 
     # results for the new analyses, depending on the diagnosis
     lookup = read_lookup(cursor)
@@ -520,6 +542,56 @@ def add_more_analyses(cursor):
     return len(NEW_ANALYSES), results
 
 
+# ---------- step 6: red blood count ----------
+
+def add_blood_count(cursor):
+    # red blood count for every hemoglobin result of step 3
+    random.seed(2028)  # own seed
+    for code, name, unit, material, loinc_num in BLOOD_COUNT:
+        add_analysis(cursor, code, name, unit, material, loinc_num)
+
+    lookup = read_lookup(cursor)
+    barcodes = read_barcodes(cursor)
+    cursor.execute("""
+        SELECT o.order_id, o.patient_id, o.order_time, od.icd10_code, r.final_value, s.sample_id, s.received_time
+        FROM results r
+        JOIN measurements m ON m.measurement_id = r.measurement_id
+        JOIN samples s      ON s.sample_id      = m.sample_id
+        JOIN order_items oi ON oi.order_item_id = m.order_item_id
+        JOIN analyses a     ON a.analysis_id    = oi.analysis_id
+        JOIN lab_orders o   ON o.order_id       = oi.order_id
+        JOIN order_diagnoses od ON od.order_id  = o.order_id
+        WHERE a.analysis_code = 'HGB' AND r.validation_status = 'Validated' AND o.order_id > %s
+        ORDER BY o.patient_id, o.order_time, o.order_id""", (LAST_OLD_ORDER,))
+    results = 0
+    last_patient = None
+    for order_id, patient_id, order_time, icd10_code, hemoglobin, sample_id, received in cursor.fetchall():
+        first_order = patient_id != last_patient
+        if first_order:
+            last_patient = patient_id
+            previous = {}
+            if icd10_code == "D50":  # iron deficiency: small and pale red cells
+                cell_volume, concentration = random.uniform(66, 78), random.uniform(292, 318)
+            else:
+                cell_volume, concentration = random.uniform(84, 95), random.uniform(325, 350)
+        elif icd10_code == "D50":  # with iron therapy the cells get bigger again
+            cell_volume += random.uniform(3, 6)
+            concentration += random.uniform(5, 10)
+        hb = float(hemoglobin)  # g/L
+        mcv = cell_volume + random.uniform(-1, 1)  # fL
+        mchc = concentration + random.uniform(-4, 4)  # g/L
+        hematocrit = hb / mchc * 100  # %
+        erythrocytes = hematocrit * 10 / mcv  # 10^12/L
+        mch = hb / erythrocytes  # pg
+        values = {"ERY": erythrocytes, "HCT": hematocrit, "MCV": mcv, "MCH": mch, "MCHC": mchc}
+        samples = {"EDTA blood": (sample_id, received)}  # the tube of the hemoglobin
+        for code, value in values.items():
+            add_result(cursor, order_id, order_time, code, None, None, previous, first_order, samples, lookup,
+                       barcodes, value=value)
+            results += 1
+    return len(BLOOD_COUNT), results
+
+
 def is_empty(cursor, table):
     cursor.execute(f"SELECT COUNT(*) FROM {table}")
     return cursor.fetchone()[0] == 0
@@ -544,6 +616,12 @@ def main():
             print(f"ADDED: {analyses} analyses with their LOINC code, {results} validated results for them")
         else:
             print("The additional analyses are already in the database.")
+        cursor.execute("SELECT COUNT(*) FROM analyses WHERE analysis_code = %s", (BLOOD_COUNT[0][0],))
+        if cursor.fetchone()[0] == 0:
+            analyses, results = add_blood_count(cursor)
+            print(f"ADDED: {analyses} analyses of the red blood count, {results} validated results for them")
+        else:
+            print("The red blood count is already in the database.")
         connection.commit()  # everything or nothing
     except Exception:
         connection.rollback()
