@@ -1,0 +1,105 @@
+# tests of the website. They only read the database:  python3 -m unittest discover -s tests -v
+import unittest
+from collections import Counter
+from unittest.mock import patch
+
+import app as lims
+
+
+class ReportLogicTests(unittest.TestCase):
+    def test_only_finite_measurements_are_plotted(self):
+        for text in ("<3", None, "NaN", "Infinity", "1e999"):
+            self.assertIsNone(lims.to_number(text))
+        self.assertEqual(0, lims.to_number("0"))
+
+    def test_repeated_measurements_share_an_order_column(self):
+        common = dict(analysis_code="GLU", analysis_name="Glucose", unit="mmol/L",
+                      section="Chemistry", order_id=4)
+        first = dict(common, result_id=1, flag="H")
+        second = dict(common, result_id=2, flag="N")
+        columns, sections = lims.cumulative_report({"orders": [{"order_id": 4}], "results": [first, second]})
+        line, = sections["Chemistry"]
+        self.assertEqual([{"order_id": 4}], columns)
+        self.assertEqual([first, second], line["cells"][4])
+        self.assertEqual(2, line["count"])
+        self.assertTrue(line["outside"])
+
+    def test_two_diagnoses_contribute_to_their_own_groups(self):
+        raw = dict(diagnoses='[{"icd10_code":"Z00","diagnosis":"Check-up"},{"icd10_code":"E11","diagnosis":"Diabetes"}]',
+                   patient_id=9, analysis_code="GLU", flag="H")
+        with patch.object(lims, "query", return_value=[raw]):
+            rows = lims.report_rows("SELECT ...")
+        self.assertEqual("E11", rows[0]["icd10_code"])
+        self.assertEqual(1, lims.summary(rows)["results"])
+        self.assertEqual({"E11": 1, "Z00": 1}, {d["code"]: d["H"] for d in lims.per_diagnosis(rows)})
+
+    def test_invalid_filters_return_errors_before_querying(self):
+        client = lims.app.test_client()
+        for params in ("start=2026-02-30", "start=2026-10-05&end=2026-10-01", "doctor=abc"):
+            response = client.get("/api/search?" + params)
+            self.assertEqual(400, response.status_code)
+            self.assertIn("error", response.get_json())
+            self.assertEqual(400, client.get("/search?" + params).status_code)
+
+
+@unittest.skipUnless(lims.CREDENTIALS.is_file(), "set up the read-only MySQL login for integration checks")
+class DatabaseReportTests(unittest.TestCase):
+    def setUp(self):
+        self.client = lims.app.test_client()
+
+    def json(self, path):
+        response = self.client.get(path)
+        self.assertEqual(200, response.status_code, response.get_data(as_text=True)[:300])
+        return response.get_json()
+
+    def test_totals_match_across_reports(self):
+        search = self.json("/api/search")
+        self.assertEqual([], search["results"])
+        self.assertEqual([], self.json("/api/search?field=patient")["results"])
+        with lims.app.test_request_context():
+            rows = lims.find_results()
+        expected = self.json("/api/statistics")["validated_results"]
+        self.assertEqual(expected, len(rows))
+        self.assertEqual(expected, len({r["result_id"] for r in rows}))
+        self.assertEqual(expected, search["summary"]["results"])
+        patients = Counter(r["patient_id"] for r in rows)
+        for patient in self.json("/api/patients"):
+            self.assertEqual(patient["results"], patients[patient["patient_id"]])
+        diagnoses = Counter(d["icd10_code"] for r in rows for d in r["diagnoses"])
+        for diagnosis in self.json("/api/diagnoses"):
+            self.assertEqual(diagnosis["results"], diagnoses[diagnosis["icd10_code"]])
+        self.assertEqual(expected, sum(d["results"] for d in self.json("/api/doctors")))
+        self.assertEqual(expected, sum(t["validated"] for t in self.json("/api/technicians")))
+
+    def test_diagnosis_drilldown_and_staff_refinement(self):
+        with lims.app.test_request_context():
+            rows = lims.find_results()
+        row = next(r for r in rows if r["diagnoses"])
+        code = row["diagnoses"][0]["icd10_code"]
+        exact = self.json("/api/search?diagnosis=" + code)
+        detail = self.json("/api/diagnoses/" + code)
+        self.assertEqual({r["result_id"] for r in exact["results"]}, {r["result_id"] for r in detail["results"]})
+        self.assertEqual(exact["summary"], detail["summary"])
+        doctor = row["doctor_id"]
+        selected = self.json(f"/api/search?doctor={doctor}&flag=abnormal")
+        self.assertEqual({r["result_id"] for r in rows if r["doctor_id"] == doctor and r["flag"] in ("H", "L")},
+                         {r["result_id"] for r in selected["results"]})
+        page = self.client.get(f"/search?doctor={doctor}").get_data(as_text=True)
+        self.assertIn(f'name="doctor" value="{doctor}"', page)
+
+    def test_pending_orders_show_the_ordered_test_count(self):
+        with lims.app.test_request_context():
+            pending = lims.query("""
+                SELECT o.patient_id, (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.order_id) AS tests
+                FROM lab_orders o WHERE NOT EXISTS (
+                  SELECT 1 FROM order_items oi JOIN measurements m USING (order_item_id)
+                  JOIN results r USING (measurement_id)
+                  WHERE oi.order_id = o.order_id AND r.validation_status = 'Validated')""")
+        for order in pending:
+            page = self.client.get(f'/patient/{order["patient_id"]}').get_data(as_text=True)
+            self.assertRegex(page, rf'No validated result yet \({order["tests"]} analys(?:is|es) ordered\)')
+            self.assertNotIn("built-in method", page)
+
+
+if __name__ == "__main__":
+    unittest.main()

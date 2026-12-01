@@ -23,7 +23,9 @@ const SEX_ORDER  = ["female", "male", "unknown"];
 const ANIMATION = { startup: true, duration: 500, easing: "out" };
 
 // Google Charts is loaded once. "await chartsReady" waits until it is there
-const chartsReady = google.charts.load("current", { packages: ["corechart"] });
+const chartsReady = window.google?.charts
+  ? google.charts.load("current", { packages: ["corechart"] }).then(() => true, () => false)
+  : Promise.resolve(false);
 
 
 // ---------- helpers ----------
@@ -35,7 +37,6 @@ async function getJSON(url) {
   const text = await response.text();
   noteApiCall(url, response, text.length, performance.now() - start);
   if (!response.ok) throw new Error("The server answered with status " + response.status);
-  await chartsReady;
   return JSON.parse(text);
 }
 
@@ -59,9 +60,15 @@ function noteApiCall(url, response, characters, milliseconds) {
 // remember every chart, so it can be drawn again when the window changes its size
 const chartsOnPage = {};  // id of the <div> -> function that draws the chart
 
-function showChart(id, draw) {
-  chartsOnPage[id] = draw;
-  draw();
+function showChart(id, draw, fallback) {
+  const render = () => chartsReady.then(ready => {
+    if (chartsOnPage[id] !== render) return;
+    if (ready) draw();
+    else if (fallback) fallback();
+    else showMessage(id, "Google Charts is unavailable. The report tables are available below.");
+  });
+  chartsOnPage[id] = render;
+  render();
 }
 
 let resizeTimer;
@@ -81,6 +88,7 @@ function showMessage(id, text) {
 
 // "2026-10-05 16:53"  ->  "05.10.2026 16:53"
 function swissDate(text) {
+  if (!text) return "Time not recorded";
   const [day, clock] = text.split(" ");
   const [year, month, dayOfMonth] = day.split("-");
   return dayOfMonth + "." + month + "." + year + " " + clock;
@@ -111,6 +119,19 @@ function drawFlagPie(id, counts) {
       pieSliceBorderColor: PAPER, pieSliceText: "value", sliceVisibilityThreshold: 0,
       chartArea: { left: 0, top: 10, right: 0, bottom: 10 },
       legend: { position: "right", alignment: "center", textStyle: { color: INK, fontName: FONT } },
+    });
+  }, () => {
+    const element = document.getElementById(id);
+    const total = used.reduce((sum, flag) => sum + counts[flag], 0);
+    element.style.height = "auto";
+    element.replaceChildren();
+    used.forEach(flag => {
+      const label = document.createElement("label");
+      const meter = document.createElement("meter");
+      meter.max = total;
+      meter.value = counts[flag];
+      label.append(meter, " " + FLAG_TEXT[flag] + " (" + counts[flag] + ")");
+      element.append(label, document.createElement("br"));
     });
   });
 }
@@ -267,26 +288,26 @@ function drawValueColumns(id, values, unit) {
 // curve: the values of one analysis of one patient over time
 // values = [{time: "2026-10-05 16:53", value: "6.9", number: 6.9, flag: "H", comment: null}, ...]
 function drawCurve(id, values, unit) {
-  const points = values.filter(value => value.number !== null);
+  const points = values.filter(value => value.number !== null && value.time);
   if (points.length === 0) return showMessage(id, "No values that can be drawn.");
 
   showChart(id, () => {
     const element = document.getElementById(id);
     element.style.height = "";
     const data = new google.visualization.DataTable();
-    data.addColumn("string", "Measured");
+    data.addColumn("datetime", "Measured");
     data.addColumn("number", unit);
     data.addColumn({ type: "string", role: "style" });
     data.addColumn({ type: "string", role: "tooltip" });
     points.forEach(point => data.addRow(
-      [swissDate(point.time).slice(0, 6), point.number,                  // "05.10." under the point
+      [new Date(point.time.replace(" ", "T")), point.number,
        "point { size: 7; fill-color: " + (FLAG_COLOUR[point.flag] || MUTED) + "; }",
        tooltip(point, unit, false)]));
     new google.visualization.LineChart(element).draw(data, {
       legend: "none", colors: [MUTED], lineWidth: 2, pointSize: 7, fontName: FONT,
       backgroundColor: "transparent", animation: ANIMATION,
       chartArea: { left: 60, top: 16, right: 24, bottom: 36 },
-      hAxis: { textStyle: { color: MUTED }, baselineColor: INK },
+      hAxis: { format: "dd.MM.", textStyle: { color: MUTED }, baselineColor: INK },
       vAxis: { title: unit, titleTextStyle: { color: MUTED, italic: false }, gridlines: { color: RULE },
                minorGridlines: { count: 0 }, baselineColor: INK, textStyle: { color: MUTED } },
     });
@@ -297,19 +318,19 @@ function drawCurve(id, values, unit) {
 // line chart: one line per patient, to compare the patients
 // values = [{time: "2026-10-05 16:53", patient: "Anna Keller", number: 6.9}, ...]   oldest first
 function drawCompareLines(id, values, unit) {
-  const points = values.filter(value => value.number !== null);
+  const points = values.filter(value => value.number !== null && value.time);
   if (points.length === 0) return showMessage(id, "No values that can be drawn.");
-  const patients = [...new Set(points.map(point => point.patient))];       // every name once
+  const patients = new Map(points.map(point => [point.patient_id, point.patient]));
 
   showChart(id, () => {
     const element = document.getElementById(id);
     element.style.height = "340px";
     const data = new google.visualization.DataTable();
     data.addColumn("datetime", "Measured");
-    patients.forEach(name => data.addColumn("number", name));
+    patients.forEach((name, id) => data.addColumn("number", name + " (#" + id + ")"));
     // one row per value: the number stands in the column of its patient, the other columns are empty
     points.forEach(point => data.addRow(
-      [new Date(point.time.replace(" ", "T")), ...patients.map(name => name === point.patient ? point.number : null)]));
+      [new Date(point.time.replace(" ", "T")), ...Array.from(patients.keys(), id => id === point.patient_id ? point.number : null)]));
     new google.visualization.LineChart(element).draw(data, {
       interpolateNulls: true, lineWidth: 2, pointSize: 5, fontName: FONT, backgroundColor: "transparent",
       legend: { position: "top", maxLines: 3, textStyle: { color: INK, fontName: FONT, fontSize: 12 } },
@@ -326,10 +347,13 @@ function drawCompareLines(id, values, unit) {
 
 // charts of the search hits. A chart is drawn when the page has a <div> with its id (chart-flags, chart-weeks ...)
 // loadCharts("/api/search")   or   loadCharts("/api/search/glucose?start=2026-10-01&end=2026-10-31")
+let latestChartRequest = 0;
 async function loadCharts(url) {
+  const request = ++latestChartRequest;
   const onPage = id => document.getElementById(id) !== null;
   try {
     const data = await getJSON(url);
+    if (request !== latestChartRequest) return;
     if (onPage("chart-flags"))     drawFlagPie("chart-flags", data.flags);
     if (onPage("chart-analyses"))  drawFlagBars("chart-analyses", data.analyses, "/analysis/");
     if (onPage("chart-diagnoses")) drawFlagBars("chart-diagnoses", data.diagnoses, "/diagnosis/");
@@ -337,6 +361,8 @@ async function loadCharts(url) {
     if (onPage("chart-ages"))      drawAgeColumns("chart-ages", data.ages);
     return data;
   } catch (error) {
-    showMessage("chart-flags", "The charts could not be loaded: " + error.message);
+    if (request === latestChartRequest) {
+      document.querySelectorAll(".chart").forEach(chart => showMessage(chart.id, "The charts could not be loaded: " + error.message));
+    }
   }
 }

@@ -18,27 +18,30 @@
         <thead><tr><th>You type</th><th>You get</th><th>Example</th></tr></thead>
         <tbody>
           <tr><td>A name or a part of it</td><td>All results of the patients with this name. Upper and lower case and accents do not matter: <span class="mono">muller</span> finds Müller.</td>
-              <td><a class="mono" href="{{ url_for('search', term='Müller') }}">Müller</a></td></tr>
+              <td><a class="mono" href="{{ url_for('search', term='Müller', field='patient') }}">Müller</a></td></tr>
           <tr><td>A number</td><td>All results of the patient with this ID.</td>
-              <td><a class="mono" href="{{ url_for('search', term='9') }}">9</a></td></tr>
+              <td><a class="mono" href="{{ url_for('search', term='9', field='patient') }}">9</a></td></tr>
           <tr><td>An analysis, by name or code</td><td>The results of this analysis for all patients.</td>
-              <td><a class="mono" href="{{ url_for('search', term='glucose') }}">glucose</a> <a class="mono" href="{{ url_for('search', term='TROP') }}">TROP</a></td></tr>
+              <td><a class="mono" href="{{ url_for('search', term='glucose', field='analysis') }}">glucose</a> <a class="mono" href="{{ url_for('search', term='TROP', field='analysis') }}">TROP</a></td></tr>
           <tr><td>A LOINC number</td><td>The results of the analysis with this LOINC code.</td>
-              <td><a class="mono" href="{{ url_for('search', term='718-7') }}">718-7</a></td></tr>
+              <td><a class="mono" href="{{ url_for('search', term='718-7', field='loinc') }}">718-7</a></td></tr>
           <tr><td>A diagnosis, by name or ICD-10 code</td><td>The results of the lab orders with this diagnosis.</td>
-              <td><a class="mono" href="{{ url_for('search', term='diabetes') }}">diabetes</a> <a class="mono" href="{{ url_for('search', term='I21') }}">I21</a></td></tr>
+              <td><a class="mono" href="{{ url_for('search', term='diabetes', field='diagnosis') }}">diabetes</a> <a class="mono" href="{{ url_for('search', term='I21', field='diagnosis') }}">I21</a></td></tr>
           <tr><td>A doctor or a technician, by name</td><td>The results of the tests this doctor ordered, or the results this technician validated.</td>
-              <td><a class="mono" href="{{ url_for('search', term='Kessler') }}">Kessler</a> <a class="mono" href="{{ url_for('search', term='Berisha') }}">Berisha</a></td></tr>
+              <td><a class="mono" href="{{ url_for('search', term='Kessler', field='doctor') }}">Kessler</a> <a class="mono" href="{{ url_for('search', term='Berisha', field='technician') }}">Berisha</a></td></tr>
           <tr><td>A period (from, to)</td><td>Only the results measured in this period. It can be combined with every search term.</td>
-              <td><a class="mono" href="{{ url_for('search', term='glucose', start='2026-10-01', end='2026-10-31') }}">glucose in October</a></td></tr>
+              <td><a class="mono" href="{{ url_for('search', term='glucose', field='analysis', start='2026-10-01', end='2026-10-31') }}">glucose in October</a></td></tr>
           <tr><td>A department</td><td>The results ordered by this department.</td>
-              <td><a class="mono" href="{{ url_for('search', term='Cardiology') }}">Cardiology</a></td></tr>
-          <tr><td>Nothing</td><td>All validated results.</td>
-              <td><a class="mono" href="{{ url_for('search') }}">all results</a></td></tr>
+              <td><a class="mono" href="{{ url_for('search', term='Cardiology', field='department') }}">Cardiology</a></td></tr>
+          <tr><td>Nothing</td><td>Nothing is listed. Results and patients are shown after a search.</td>
+              <td></td></tr>
         </tbody>
       </table>
     </div>
     <p class="prose mt-3">
+      Choose in the list before the search field what you search for: a patient, a doctor, a technician,
+      an analysis, a diagnosis, a department or a LOINC number. The search then looks only in this field.
+      "All fields" searches in all of them.
       While you type, the field suggests what starts with these letters: first the type (patient, doctor,
       technician, analysis, diagnosis, department or LOINC number), then the name. A click on a suggestion
       opens its page. With the Go button you get the result page: it shows first what was found and then
@@ -100,7 +103,8 @@
     <h2>Pages by address</h2>
   </div>
   <div>
-    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('search', term='glucose') }}">/search/glucose</a><span>Result page for a search term</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('search', term='glucose') }}">/search/glucose</a><span>Result page for a search term, searched in all fields</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('search', term='glucose', field='analysis') }}">/search/glucose?field=analysis</a><span>Searched only in one field: patient, doctor, technician, analysis, diagnosis, department or loinc</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('search', term='glucose', flag='abnormal') }}">/search/glucose?flag=abnormal</a><span>Only the hits outside the reference range</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('search', term='glucose', start='2026-10-01', end='2026-10-31') }}">/search/glucose?start=2026-10-01&amp;end=2026-10-31</a><span>Only the hits of a period</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('search', doctor=3) }}">/search?doctor=3</a><span>Results of the tests that one doctor ordered</span></div>
@@ -120,6 +124,7 @@
   <div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_statistics') }}">/api/statistics</a><span>Number of entries in the database</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_search', term='glucose') }}">/api/search/glucose</a><span>Search hits with their statistics</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_search', term='glucose', field='analysis') }}">/api/search/glucose?field=analysis</a><span>Searched only in one field</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_search', term='glucose', flag='abnormal') }}">/api/search/glucose?flag=abnormal</a><span>Only the hits outside the reference range</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_search', term='glucose', start='2026-10-01', end='2026-10-31') }}">/api/search/glucose?start=2026-10-01&amp;end=2026-10-31</a><span>Only the hits of a period</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('api_suggest', term='gl') }}">/api/suggest/gl</a><span>What starts with these letters (the suggestions of the search field)</span></div>

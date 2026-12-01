@@ -8,7 +8,7 @@
 <section class="page-head">
   <div class="crumbs"><a href="{{ url_for('home') }}">Home</a> / Staff</div>
   <h1>Doctors and technicians</h1>
-  {{ parts.search_form() }}
+  {{ parts.search_form(only=["doctor", "technician"]) }}
 </section>
 
 <!-- doctors -->

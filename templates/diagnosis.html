@@ -83,7 +83,7 @@
       </table>
     </div>
     <p class="examples mt-3">
-      <a href="{{ url_for('search', term=diagnosis.icd10_code) }}">all results of this diagnosis</a>
+      <a href="{{ url_for('search', diagnosis=diagnosis.icd10_code) }}">all results of this diagnosis</a>
       This diagnosis as JSON:
       <a href="{{ url_for('api_diagnosis', code=diagnosis.icd10_code) }}">{{ url_for('api_diagnosis', code=diagnosis.icd10_code) }}</a>
     </p>
@@ -94,8 +94,7 @@
 {% block scripts %}
 {% if summary.results %}
 <script>
-  // The search for an ICD-10 code returns the results of this diagnosis:  /api/search/E11
-  loadCharts({{ url_for('api_search', term=diagnosis.icd10_code)|tojson }});
+  loadCharts({{ url_for('api_diagnosis', code=diagnosis.icd10_code)|tojson }});
 </script>
 {% endif %}
 {% endblock %}

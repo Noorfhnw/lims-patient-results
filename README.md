@@ -16,7 +16,7 @@ every diagnosis to its entry in ICD-10.
 | Home page: title | "Patient results of the laboratory" | `/` |
 | Home page: purpose/about text | Short text on the home page, long text on the about page | `/`, `/about` |
 | Home page: statistics of database entries | 8 numbers (patients, orders, results, diagnoses, analyses, LOINC, UniProt, ChEBI) and 3 charts | `/` |
-| Home page: search field with Go button **or** table with links | I did both: a search field with Go button that suggests while the user types (first the type, then the name), and tables of all diagnoses and all patients with links | `/` |
+| Home page: search field with Go button **or** table with links | I did both: a search field with Go button. A list before the field says what is searched (patient, doctor, technician, analysis, diagnosis, department, LOINC number), and the field suggests while the user types. A table of all diagnoses and a list of all analyses with links. Patients are not listed: they are shown after a search | `/` |
 | Result page: what was found | A table "Found" names first what the term is (patient, doctor, analysis ...), each with the link to its page | `/search/<term>` |
 | Result page: result table with search hits | Table with date, patient, analysis, result, flag, diagnosis, doctor who ordered, technician who validated, LOINC | `/search/<term>` |
 | Result page: graphics showing result statistics | 5 charts: reference range (pie), hits per analysis, hits per diagnosis, patients by age and sex, hits per week | `/search/<term>` |
@@ -121,8 +121,9 @@ the new numbers. The page is not loaded again.
 
 | Address | Page |
 |---|---|
-| `/` | Home: title, about text, statistics, search, tables of all diagnoses and patients, list of analyses |
-| `/search` | All validated results |
+| `/` | Home: title, about text, statistics, search, table of all diagnoses, list of analyses |
+| `/search` | The search page. Nothing is listed before a search |
+| `/search/<term>?field=analysis` | The term is searched only in one field: `patient`, `doctor`, `technician`, `analysis`, `diagnosis`, `department` or `loinc`. Without `field`: in all fields |
 | `/search/<term>` | Result page for a term: patient name, patient ID, doctor, technician, analysis, diagnosis (name or ICD-10 code), LOINC number or department |
 | `/search/<term>?start=2026-10-01&end=2026-10-31` | Only the hits measured in this period |
 | `/search?doctor=3`, `/search?technician=2` | Results of the tests one doctor ordered, results one technician validated |
@@ -170,8 +171,9 @@ curl http://127.0.0.1:5002/api/patients/30/analyses/PLT
 |---|---|---|
 | `patients`, `lab_orders`, `samples`, `measurements`, `results`, ... | 24 patients, 42 orders | ETL exercise (week 7) |
 | `loinc_codes`, `uniprot_proteins`, `chebi_compounds` | 35, 13, 5 | Life science databases (week 10) |
+| 12 more analyses (lipids, liver, kidney, iron store, thyroid, heart) | 12 analyses, 12 LOINC codes from the LOINC web API, 358 results | `add_data.py` |
 | `diagnoses`, `order_diagnoses` | 14 diagnoses, one per order | `add_data.py` |
-| `units` | 11 units with UCUM code, `analyses.unit_id` points to them | `add_data.py` |
+| `units` | 13 units with UCUM code, `analyses.unit_id` points to them | `add_data.py` |
 | more patients with orders and results | 40 patients, 163 orders, 574 results | `add_data.py` |
 
 With `add_data.py` I gave every lab order a diagnosis (ICD-10) and added patients whose values fit their diagnosis:

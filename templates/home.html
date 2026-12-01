@@ -36,15 +36,14 @@
     {{ parts.search_form() }}
     <p class="examples">
       Examples:
-      <a href="{{ url_for('search', term='Müller') }}">Müller</a>
-      <a href="{{ url_for('search', term='glucose') }}">glucose</a>
-      <a href="{{ url_for('search', term='diabetes') }}">diabetes</a>
-      <a href="{{ url_for('search', term='I21') }}">I21</a>
-      <a href="{{ url_for('search', term='TROP') }}">TROP</a>
-      <a href="{{ url_for('search', term='718-7') }}">718-7</a>
-      <a href="{{ url_for('search', term='Cardiology') }}">Cardiology</a>
-      <a href="{{ url_for('search', term='glucose', start='2026-10-01', end='2026-10-31') }}">glucose in October</a>
-      <a href="{{ url_for('search') }}">all results</a>
+      <a href="{{ url_for('search', term='Müller', field='patient') }}">Müller</a>
+      <a href="{{ url_for('search', term='glucose', field='analysis') }}">glucose</a>
+      <a href="{{ url_for('search', term='diabetes', field='diagnosis') }}">diabetes</a>
+      <a href="{{ url_for('search', term='I21', field='diagnosis') }}">I21</a>
+      <a href="{{ url_for('search', term='TROP', field='analysis') }}">TROP</a>
+      <a href="{{ url_for('search', term='718-7', field='loinc') }}">718-7</a>
+      <a href="{{ url_for('search', term='Cardiology', field='department') }}">Cardiology</a>
+      <a href="{{ url_for('search', term='glucose', field='analysis', start='2026-10-01', end='2026-10-31') }}">glucose in October</a>
     </p>
   </div>
 </section>
@@ -111,37 +110,6 @@
   </div>
 </section>
 
-<!-- table for browsing: every row links to the report of the patient -->
-<section class="block">
-  <div class="block-head">
-    <h2>Browse patients</h2>
-  </div>
-  <div class="table-responsive">
-    <table class="report">
-      <thead><tr>
-        <th>ID</th><th>Patient</th><th>Sex</th><th class="hide-narrow">Born</th><th class="num">Age</th>
-        <th class="num">Orders</th><th class="num">Results</th><th class="num">Outside range</th>
-      </tr></thead>
-      <tbody>
-        {% for p in patients %}
-          <tr>
-            <td class="mono">{{ p.patient_id }}</td>
-            <td><a href="{{ url_for('patient', patient_id=p.patient_id) }}">{{ p.last_name }}, {{ p.first_name }}</a></td>
-            <td>{{ p.sex or "not recorded" }}</td>
-            <td class="mono nowrap hide-narrow">{{ p.date_of_birth|day }}</td>
-            <td class="num">{{ p.age }}</td>
-            <td class="num">{{ p.orders }}</td>
-            <td class="num">{{ p.results }}</td>
-            <td class="num">
-              {% if p.outside %}<span class="flag flag-H">{{ p.outside }}</span>{% else %}<span class="muted">0</span>{% endif %}
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
-
 <!-- browse the analyses -->
 <section class="block">
   <div class="block-head">
@@ -161,7 +129,10 @@
   const department = document.getElementById("department");
 
   async function showCharts() {
-    const data = await loadCharts("/api/search" + (department.value ? "/" + encodeURIComponent(department.value) : ""));
+    let url = "/api/search";
+    if (department.value) url += "?department=" + encodeURIComponent(department.value);
+    document.getElementById("chart-count").textContent = "...";
+    const data = await loadCharts(url);
     if (data) document.getElementById("chart-count").textContent = data.summary.results;
   }
 

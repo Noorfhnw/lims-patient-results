@@ -62,7 +62,7 @@
         </li>
       {% endfor %}
       {% if not analysis.proteins and not analysis.compounds %}
-        <li class="muted">No single molecule: this analysis is a cell count or measures a mixture.</li>
+        <li class="muted">No protein or compound is linked to this analysis.</li>
       {% endif %}
     </ul>
   </div>
@@ -157,8 +157,8 @@
     // the first 10 characters of value.time are the day
     const shown = values.filter(value =>
       (patientFilter.value === "" || String(value.patient_id) === patientFilter.value)
-      && (periodStart.value === "" || value.time.slice(0, 10) >= periodStart.value)
-      && (periodEnd.value === "" || value.time.slice(0, 10) <= periodEnd.value));
+      && (periodStart.value === "" || (value.time && value.time.slice(0, 10) >= periodStart.value))
+      && (periodEnd.value === "" || (value.time && value.time.slice(0, 10) <= periodEnd.value)));
     drawFlagPie("chart-flags", countFlags(shown));
     drawValueColumns("chart-values", shown, unit);
     drawCompareLines("chart-compare", shown, unit);

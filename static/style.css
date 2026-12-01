@@ -63,6 +63,8 @@ a.out   { white-space: nowrap; }
 
 /* search */
 .search         { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+.search select  { font-size: 1rem; color: var(--text); background: #fff; border: 1px solid #adb5bd;
+                  border-radius: 4px; padding: 7px 8px; }
 .search-field   { position: relative; flex: 1 1 240px; min-width: 0; }
 .search input[type=search] { width: 100%; border: 1px solid #adb5bd; border-radius: 4px;
                   background: #fff; font-size: 1rem; padding: 7px 10px; color: var(--text); }
@@ -72,7 +74,7 @@ a.out   { white-space: nowrap; }
                   box-shadow: 0 4px 10px rgba(0, 0, 0, .12); max-height: 330px; overflow-y: auto; }
 .suggestions a  { display: flex; gap: 10px; padding: 5px 10px; color: var(--text); text-decoration: none; }
 .suggestions a:hover, .suggestions a.chosen { background: #eaf2fb; }
-.suggestions .type { flex: 0 0 88px; color: var(--muted); font-size: .85rem; }
+.suggestions .type { flex: 0 0 100px; color: var(--muted); font-size: .85rem; }
 .search input[type=search]:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
 .search input[type=date], .toolbar input[type=date] { border: 1px solid #adb5bd; border-radius: 4px;
                   background: #fff; font-size: .9rem; padding: 4px 6px; color: var(--text); }
@@ -160,8 +162,8 @@ table.cumulative .line:hover td, table.cumulative .line:hover th { background: #
 table.cumulative .line.chosen th { box-shadow: inset 4px 0 0 var(--primary); font-weight: 700; }
 table.cumulative .line.chosen td, table.cumulative .line.chosen th { background: #dcebfa; }
 table.cumulative .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-table.cumulative td.high { color: #a71d2a; font-weight: 700; background: #f8d7da; }
-table.cumulative td.low  { color: #0a53be; font-weight: 700; background: #cfe2ff; }
+table.cumulative .num .high { color: #a71d2a; font-weight: 700; background: #f8d7da; }
+table.cumulative .num .low  { color: #0a53be; font-weight: 700; background: #cfe2ff; }
 table.cumulative td[title] { text-decoration: underline dotted; cursor: help; }   /* the result has a comment */
 .legend         { font-size: .85rem; color: var(--muted); margin: 8px 0 0; }
 .legend .high   { color: #a71d2a; font-weight: 600; }

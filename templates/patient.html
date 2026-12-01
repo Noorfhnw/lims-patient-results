@@ -74,21 +74,19 @@
           <tbody data-section="{{ section }}">
             <tr class="group"><th colspan="{{ columns|length + 2 }}">{{ section }}</th></tr>
             {% for line in lines %}
-              <tr class="line" data-code="{{ line.code }}" data-count="{{ line.cells|length }}"
+              <tr class="line" data-code="{{ line.code }}" data-count="{{ line.count }}"
                   data-outside="{{ 1 if line.outside else 0 }}">
                 <th scope="row"><button type="button">{{ line.name }}</button></th>
                 <td class="unit">{{ line.unit }}</td>
                 {% for order in columns %}
-                  {% set result = line.cells.get(order.order_id) %}
-                  {% if not result %}
-                    <td></td>
-                  {% elif result.flag == "H" %}
-                    <td class="num high" {% if result.comment %}title="{{ result.comment }}"{% endif %}>{{ result.final_value }} &uarr;</td>
-                  {% elif result.flag == "L" %}
-                    <td class="num low" {% if result.comment %}title="{{ result.comment }}"{% endif %}>{{ result.final_value }} &darr;</td>
-                  {% else %}
-                    <td class="num" {% if result.comment %}title="{{ result.comment }}"{% endif %}>{{ result.final_value }}</td>
-                  {% endif %}
+                  <td class="num">
+                    {% for result in line.cells.get(order.order_id, []) %}
+                      <div class="{{ 'high' if result.flag == 'H' else 'low' if result.flag == 'L' }}"
+                           title="{{ result.measurement_time|minute }}{% if result.comment %} - {{ result.comment }}{% endif %}">
+                        {{ result.final_value }}{% if result.flag == "H" %} &uarr;{% elif result.flag == "L" %} &darr;{% endif %}
+                      </div>
+                    {% endfor %}
+                  </td>
                 {% endfor %}
               </tr>
             {% endfor %}
@@ -139,9 +137,9 @@
           <span class="code">Order {{ order.order_id }}</span>
           <span>{{ order.order_time|minute }}</span>
           <span>ordered by <a href="{{ url_for('search', doctor=order.doctor_id) }}">{{ order.doctor }}</a>, {{ order.department }}</span>
-          {% if order.icd10_code %}
-            <span><a href="{{ url_for('diagnosis', code=order.icd10_code) }}">{{ order.icd10_code }} {{ order.diagnosis }}</a></span>
-          {% endif %}
+          {% for d in order.diagnoses %}
+            <span><a href="{{ url_for('diagnosis', code=d.icd10_code) }}">{{ d.icd10_code }} {{ d.diagnosis }}</a></span>
+          {% endfor %}
           <span>{{ order.status }}</span>
           {% if order.priority != "Routine" %}<span class="tag stat">{{ order.priority }}</span>{% endif %}
         </div>
@@ -175,7 +173,7 @@
           </div>
         {% else %}
           <p class="muted mt-2 mb-0">
-            No validated result yet ({{ order.items }} {{ "analysis" if order.items == 1 else "analyses" }} ordered).
+            No validated result yet ({{ order["items"] }} {{ "analysis" if order["items"] == 1 else "analyses" }} ordered).
           </p>
         {% endif %}
       </div>
@@ -195,19 +193,22 @@
 <script>
   const PATIENT_ID = {{ patient.patient_id }};
   const lines = document.querySelectorAll("tr.line");
+  let selectedCode;
 
   // ---- curve: a click on a line of the table loads the values of this analysis from the API ----
   async function showAnalysis(code) {
+    selectedCode = code;
     lines.forEach(line => line.classList.toggle("chosen", line.dataset.code === code));
     const url = "/api/patients/" + PATIENT_ID + "/analyses/" + encodeURIComponent(code);
     try {
       const data = await getJSON(url);
+      if (selectedCode !== code) return;
       document.getElementById("curve-name").textContent = data.analysis.name;
       document.getElementById("curve-unit").textContent = data.analysis.unit;
       drawCurve("chart-curve", data.values, data.analysis.unit);
 
       // values like "<3" are not numbers and cannot be drawn: name them under the chart
-      const notDrawn = data.values.filter(value => value.number === null);
+      const notDrawn = data.values.filter(value => value.number === null || !value.time);
       const note = document.getElementById("curve-note");
       note.hidden = notDrawn.length === 0;
       note.textContent = "Not drawn: " + notDrawn.map(value => value.value + " (" + swissDate(value.time) + ")").join(", ");
@@ -220,7 +221,7 @@
       loinc.textContent = "LOINC " + data.analysis.loinc_num;
       loinc.href = "https://loinc.org/" + data.analysis.loinc_num;
     } catch (error) {
-      showMessage("chart-curve", "The curve could not be loaded: " + error.message);
+      if (selectedCode === code) showMessage("chart-curve", "The curve could not be loaded: " + error.message);
     }
   }
 

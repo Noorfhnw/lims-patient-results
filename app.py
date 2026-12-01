@@ -7,11 +7,14 @@
 
 import configparser
 import getpass
+import json
+import math
 import os
 import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -91,9 +94,16 @@ def dump():
     if not tool:
         sys.exit("mysqldump not found")
     command = [tool, "--user=root", "--databases", DATABASE, "--no-tablespaces",
-               "--default-character-set=utf8mb4", f"--result-file={DUMP_FILE}"]
-    if subprocess.run(command, capture_output=True).returncode != 0:
-        subprocess.run(command + ["--password"], check=True)      # root has a password: mysqldump asks for it
+               "--single-transaction", "--set-gtid-purged=OFF", "--default-character-set=utf8mb4"]
+    with tempfile.TemporaryDirectory(dir=DUMP_FILE.parent) as directory:
+        candidate = Path(directory) / DUMP_FILE.name
+        command.append(f"--result-file={candidate}")
+        attempt = subprocess.run(command, capture_output=True, text=True)
+        if attempt.returncode:
+            if "1045" not in attempt.stderr:
+                sys.exit(attempt.stderr.strip() or "mysqldump failed")
+            subprocess.run(command + ["--password"], check=True)
+        candidate.replace(DUMP_FILE)
     print(f"DUMP done: {DUMP_FILE.name} ({DUMP_FILE.stat().st_size // 1024} kB)")
     print(f"Restore with:  mysql -u root < {DUMP_FILE.name}")
 
@@ -160,19 +170,38 @@ def add_sql_headers(response):
 
 # ---------- queries ----------
 
+# the diagnoses of an order as a JSON list (an order can have more than one)
+ORDER_DIAGNOSES = """
+    (SELECT JSON_ARRAYAGG(JSON_OBJECT('icd10_code', od.icd10_code, 'diagnosis', dg.diagnosis_name))
+     FROM order_diagnoses od JOIN diagnoses dg ON dg.icd10_code = od.icd10_code
+     WHERE od.order_id = o.order_id) AS diagnoses"""
+
+
+def report_rows(sql, params=()):
+    rows = query(sql, params)
+    for row in rows:
+        diagnoses = sorted(json.loads(row["diagnoses"] or "[]"), key=lambda d: d["icd10_code"])
+        row["diagnoses"] = diagnoses
+        # the first diagnosis also as single fields
+        row["icd10_code"] = diagnoses[0]["icd10_code"] if diagnoses else None
+        row["diagnosis"] = diagnoses[0]["diagnosis"] if diagnoses else None
+    return rows
+
+
 # all validated results with patient, analysis, doctor and technician.
 # Every result page uses this query and adds its own WHERE at the end
-RESULTS = """
+RESULTS = f"""
     SELECT r.result_id, r.final_value, r.comment, r.validation_time,
            m.instrument_flag AS flag, m.measurement_time,
            a.analysis_code, a.analysis_name, u.symbol AS unit, a.sample_type,
-           l.loinc_num,
+           (SELECT MIN(l.loinc_num) FROM loinc_codes l
+            WHERE l.analysis_id = a.analysis_id AND l.is_preferred = TRUE) AS loinc_num,
            p.patient_id, CONCAT(p.first_name, ' ', p.last_name) AS patient, p.sex,
            TIMESTAMPDIFF(YEAR, p.date_of_birth, CURDATE()) AS age,
            o.order_id, o.priority,
            d.doctor_id, CONCAT(d.first_name, ' ', d.last_name) AS doctor, d.department,
            t.technician_id, CONCAT(t.first_name, ' ', t.last_name) AS technician,
-           dg.icd10_code, dg.diagnosis_name AS diagnosis,
+           {ORDER_DIAGNOSES},
            i.laboratory_section AS section
     FROM results r
     JOIN technicians t  ON t.technician_id  = r.technician_id
@@ -184,11 +213,24 @@ RESULTS = """
     JOIN lab_orders o   ON o.order_id       = oi.order_id
     JOIN patients p     ON p.patient_id     = o.patient_id
     LEFT JOIN doctors d ON d.doctor_id      = o.doctor_id
-    LEFT JOIN loinc_codes l ON l.analysis_id = a.analysis_id AND l.is_preferred = TRUE
-    LEFT JOIN order_diagnoses od ON od.order_id = o.order_id
-    LEFT JOIN diagnoses dg  ON dg.icd10_code = od.icd10_code
     WHERE r.validation_status = 'Validated'
 """
+
+
+# search fields.  key in the address (?field=doctor): (name on the page, SQL condition)
+SEARCH_FIELDS = {
+    "patient":    ("Patient",      "CONCAT(p.first_name, ' ', p.last_name) LIKE %s"),
+    "doctor":     ("Doctor",       "CONCAT(d.first_name, ' ', d.last_name) LIKE %s"),
+    "technician": ("Technician",   "CONCAT(t.first_name, ' ', t.last_name) LIKE %s"),
+    "analysis":   ("Analysis",     "a.analysis_name LIKE %s OR a.analysis_code LIKE %s"),
+    "diagnosis":  ("Diagnosis",    """EXISTS (SELECT 1 FROM order_diagnoses od JOIN diagnoses dg
+                                 ON dg.icd10_code = od.icd10_code WHERE od.order_id = o.order_id
+                                 AND (dg.diagnosis_name LIKE %s OR dg.icd10_code LIKE %s))"""),
+    "department": ("Department",   "d.department LIKE %s"),
+    "loinc":      ("LOINC number", "a.analysis_id IN (SELECT analysis_id FROM loinc_codes WHERE loinc_num LIKE %s)"),
+}
+# the search form needs the names of the fields
+app.jinja_env.globals["search_fields"] = {key: name for key, (name, condition) in SEARCH_FIELDS.items()}
 
 
 def like_text(term):
@@ -228,7 +270,7 @@ MATCHES = """
      WHERE CONCAT(' ', department) LIKE %s
      ORDER BY department LIMIT 5)
     UNION ALL
-    (SELECT 'LOINC', CONCAT(l.loinc_num, ' ', l.long_common_name), a.analysis_code
+    (SELECT 'LOINC number', CONCAT(l.loinc_num, ' ', l.long_common_name), a.analysis_code
      FROM loinc_codes l
      JOIN analyses a ON a.analysis_id = l.analysis_id
      WHERE l.loinc_num LIKE %s
@@ -236,14 +278,16 @@ MATCHES = """
 """
 
 
-def find_matches(term):
-    # suggestions for a term: type, name and the address of its page
+def find_matches(term, field=None):
+    # suggestions for a term, only of one type if a field is chosen
     if not term:
         return []
     starts = "% " + like_text(term) + "%"  # a word of the name starts with the term
     prefix = like_text(term) + "%"  # a code starts with the term
-    number = int(term) if term.isdecimal() else 0  # a number can be a patient ID
+    number = patient_number(term)
     rows = query(MATCHES, [starts, number, starts, starts, starts, prefix, starts, prefix, starts, prefix])
+    if field in SEARCH_FIELDS:
+        rows = [row for row in rows if row["type"] == SEARCH_FIELDS[field][0]]
     for row in rows:
         if row["type"] == "Patient":
             row["url"] = url_for("patient", patient_id=row["id"])
@@ -251,34 +295,48 @@ def find_matches(term):
             row["url"] = url_for("search", doctor=row["id"])
         elif row["type"] == "Technician":
             row["url"] = url_for("search", technician=row["id"])
-        elif row["type"] in ("Analysis", "LOINC"):
+        elif row["type"] in ("Analysis", "LOINC number"):
             row["url"] = url_for("analysis", code=row["id"])
         elif row["type"] == "Diagnosis":
             row["url"] = url_for("diagnosis", code=row["id"])
         else:  # department
-            row["url"] = url_for("search", term=row["id"])
+            row["url"] = url_for("search", department=row["id"])
     return rows
+
+
+def patient_number(term):
+    # the term as a patient ID if it is a number, else None
+    if term.isdecimal():
+        digits = term.lstrip("0")
+        if len(digits) <= 10:
+            return int(digits or "0")
+    return None
 
 
 def find_results(term="", filters=None):
     # the search: validated results that match the term and the filters
-    # filters is a dictionary like {"flag": "abnormal", "start": "2026-09-01", "doctor": 3}
+    # filters is a dictionary like {"field": "analysis", "flag": "abnormal", "start": "2026-09-01", "doctor": 3}
     filters = filters or {}
     sql = RESULTS
     params = []
-    if term.isdecimal():
+    field = filters.get("field")  # None = search in all fields
+    if term.isdecimal() and field in (None, "patient"):
         sql += " AND p.patient_id = %s"
-        params.append(int(term))
+        params.append(patient_number(term))
     elif term:
         like = "%" + like_text(term) + "%"
-        sql += """ AND (CONCAT(p.first_name, ' ', p.last_name) LIKE %s
-                        OR CONCAT(d.first_name, ' ', d.last_name) LIKE %s
-                        OR CONCAT(t.first_name, ' ', t.last_name) LIKE %s
-                        OR a.analysis_name LIKE %s OR a.analysis_code LIKE %s
-                        OR a.analysis_id IN (SELECT analysis_id FROM loinc_codes WHERE loinc_num LIKE %s)
-                        OR d.department LIKE %s
-                        OR dg.diagnosis_name LIKE %s OR dg.icd10_code = %s)"""
-        params += [like, like, like, like, like, like, like, like, term]
+        if field:
+            condition = SEARCH_FIELDS[field][1]
+        else:  # all fields, joined with OR
+            condition = " OR ".join(sql_condition for name, sql_condition in SEARCH_FIELDS.values())
+        sql += " AND (" + condition + ")"
+        params += [like] * condition.count("%s")
+    if "diagnosis" in filters:
+        sql += " AND EXISTS (SELECT 1 FROM order_diagnoses od WHERE od.order_id = o.order_id AND od.icd10_code = %s)"
+        params.append(filters["diagnosis"])
+    if "department" in filters:
+        sql += " AND d.department = %s"
+        params.append(filters["department"])
     if filters.get("flag") == "abnormal":
         sql += " AND m.instrument_flag IN ('H', 'L')"
     if "start" in filters:
@@ -293,7 +351,7 @@ def find_results(term="", filters=None):
     if "technician" in filters:
         sql += " AND t.technician_id = %s"
         params.append(filters["technician"])
-    return query(sql + " ORDER BY m.measurement_time DESC, r.result_id DESC", params)
+    return report_rows(sql + " ORDER BY m.measurement_time DESC, r.result_id DESC", params)
 
 
 def all_doctors():
@@ -408,7 +466,8 @@ def load_diagnosis(code):
     if not rows:
         abort(404, f"There is no diagnosis with the ICD-10 code {code}.")
     diagnosis = rows[0]
-    diagnosis["results"] = query(RESULTS + " AND dg.icd10_code = %s ORDER BY m.measurement_time", (code,))
+    diagnosis["results"] = find_results(filters={"diagnosis": code})
+    diagnosis["results"].reverse()  # oldest first
     diagnosis["patients"] = query("""
         SELECT p.patient_id, p.first_name, p.last_name, p.sex,
                TIMESTAMPDIFF(YEAR, p.date_of_birth, CURDATE()) AS age,
@@ -430,24 +489,23 @@ def load_patient(patient_id):
     if not rows:
         abort(404, f"There is no patient with the ID {patient_id}.")
     patient = rows[0]
-    patient["orders"] = query("""
+    patient["orders"] = report_rows(f"""
         SELECT o.order_id, o.order_time, o.priority, o.status, d.department,
                d.doctor_id, CONCAT(d.first_name, ' ', d.last_name) AS doctor,
-               dg.icd10_code, dg.diagnosis_name AS diagnosis,
+               {ORDER_DIAGNOSES},
                (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.order_id) AS items
         FROM lab_orders o
         LEFT JOIN doctors d          ON d.doctor_id   = o.doctor_id
-        LEFT JOIN order_diagnoses od ON od.order_id   = o.order_id
-        LEFT JOIN diagnoses dg       ON dg.icd10_code = od.icd10_code
         WHERE o.patient_id = %s
-        ORDER BY o.order_time DESC""", (patient_id,))
+        ORDER BY o.order_time DESC, o.order_id DESC""", (patient_id,))
     # the diagnoses of the patient, every diagnosis once
     patient["diagnoses"] = []
     for order in patient["orders"]:
-        entry = {"icd10_code": order["icd10_code"], "diagnosis": order["diagnosis"]}
-        if order["icd10_code"] and entry not in patient["diagnoses"]:
-            patient["diagnoses"].append(entry)
-    patient["results"] = query(RESULTS + " AND p.patient_id = %s ORDER BY m.measurement_time", (patient_id,))
+        for entry in order["diagnoses"]:
+            if entry not in patient["diagnoses"]:
+                patient["diagnoses"].append(entry)
+    patient["results"] = report_rows(RESULTS + " AND p.patient_id = %s ORDER BY m.measurement_time, r.result_id",
+                                     (patient_id,))
     return patient
 
 
@@ -473,7 +531,8 @@ def load_analysis(code):
         "SELECT c.chebi_id, c.name, c.formula, c.molar_mass, c.charge, c.definition "
         "FROM analysis_compounds ac JOIN chebi_compounds c ON c.chebi_id = ac.chebi_id "
         "WHERE ac.analysis_id = %s", (analysis_id,))
-    analysis["results"] = query(RESULTS + " AND a.analysis_code = %s ORDER BY m.measurement_time", (code,))
+    analysis["results"] = report_rows(RESULTS + " AND a.analysis_code = %s ORDER BY m.measurement_time, r.result_id",
+                                      (code,))
     return analysis
 
 
@@ -504,13 +563,12 @@ def per_diagnosis(rows):
     # the same per diagnosis
     table = {}
     for row in rows:
-        code = row["icd10_code"]
-        if code is None:
-            continue
-        if code not in table:
-            table[code] = {"code": code, "name": row["diagnosis"], "N": 0, "H": 0, "L": 0}
-        if row["flag"] in ("N", "H", "L"):
-            table[code][row["flag"]] += 1
+        for diagnosis in row["diagnoses"]:
+            code = diagnosis["icd10_code"]
+            if code not in table:
+                table[code] = {"code": code, "name": diagnosis["diagnosis"], "N": 0, "H": 0, "L": 0}
+            if row["flag"] in ("N", "H", "L"):
+                table[code][row["flag"]] += 1
     return sorted(table.values(), key=lambda entry: entry["N"] + entry["H"] + entry["L"], reverse=True)
 
 
@@ -569,7 +627,8 @@ def summary(rows):
 def to_number(text):
     # '6.9' -> 6.9
     try:
-        return float(text)
+        value = float(text)
+        return value if math.isfinite(value) else None
     except (TypeError, ValueError):
         return None
 
@@ -589,8 +648,9 @@ def cumulative_report(patient):
         code = result["analysis_code"]
         if code not in lines:
             lines[code] = {"code": code, "name": result["analysis_name"], "unit": result["unit"],
-                           "section": result["section"] or "Other", "outside": False, "cells": {}}
-        lines[code]["cells"][result["order_id"]] = result
+                           "section": result["section"] or "Other", "outside": False, "count": 0, "cells": {}}
+        lines[code]["cells"].setdefault(result["order_id"], []).append(result)
+        lines[code]["count"] += 1
         if result["flag"] in ("H", "L"):
             lines[code]["outside"] = True
 
@@ -608,9 +668,9 @@ def cumulative_report(patient):
 
 @app.route("/")
 def home():
-    return render_template("home.html", stats=statistics(), patients=all_patients(),
+    return render_template("home.html", stats=statistics(),
                            diagnoses=all_diagnoses(), departments=all_departments(),
-                           analyses=per_analysis(find_results()))
+                           analyses=query("SELECT analysis_code AS code, analysis_name AS name FROM analyses ORDER BY analysis_name"))
 
 
 @app.route("/search")
@@ -622,40 +682,63 @@ def search(term=""):
     if typed:  # the form sends ?q=..., forward to /search/<term>
         return redirect(url_for("search", term=typed, **filters))
 
-    rows = find_results(term, filters)
+    # no list without a search
+    searched = bool(term or filters.keys() - {"field"})
+    rows = find_results(term, filters) if searched else []
 
     # split the hits into pages of 25
     pages = max(1, (len(rows) + PAGE_SIZE - 1) // PAGE_SIZE)
     page = request.args.get("page", 1, type=int)
     page = min(max(page, 1), pages)
     first = (page - 1) * PAGE_SIZE
-    return render_template("results.html", term=term, filters=filters, heading=search_heading(term, filters),
-                           matches=find_matches(term),
+    return render_template("results.html", term=term, filters=filters, searched=searched,
+                           heading=search_heading(term, filters) if searched else "Search",
+                           matches=find_matches(term, filters.get("field")),
                            rows=rows[first:first + PAGE_SIZE], first_row=first + 1,
                            page=page, pages=pages, summary=summary(rows))
 
 
 def read_filters():
-    # filters from the address:  ?flag=abnormal&start=2026-09-01&doctor=3
+    # filters from the address:  ?field=analysis&flag=abnormal&start=2026-09-01&doctor=3
     filters = {}
+    if request.args.get("field") in SEARCH_FIELDS:
+        filters["field"] = request.args["field"]
     if request.args.get("flag") == "abnormal":
         filters["flag"] = "abnormal"
+    for name in ("department", "diagnosis"):
+        if request.args.get(name):
+            filters[name] = request.args[name]
     for name in ("start", "end"):
+        if not request.args.get(name):
+            continue
         try:
             day = datetime.strptime(request.args.get(name, ""), "%Y-%m-%d")
-            filters[name] = f"{day:%Y-%m-%d}"
+            filters[name] = day.date().isoformat()
         except ValueError:
-            pass
+            abort(400, f"Enter a valid {name} date in YYYY-MM-DD format.")
+    if "start" in filters and "end" in filters and filters["start"] > filters["end"]:
+        abort(400, "The start date must be on or before the end date.")
     for name in ("doctor", "technician"):
         number = request.args.get(name, type=int)
-        if number is not None:
+        if request.args.get(name):
+            if number is None or number < 1:
+                abort(400, f"Enter a positive integer for the {name} ID.")
             filters[name] = number
     return filters
 
 
 def search_heading(term, filters):
-    # title of the result page, for example: Results for "glucose", ordered by Andrea Kessler
-    parts = [f'Results for "{term}"' if term else "All validated results"]
+    # title of the result page, for example: Results for "glucose" (Analysis), ordered by Andrea Kessler
+    if term and "field" in filters:  # Results for "Kessler" (Doctor)
+        parts = [f'Results for "{term}" ({SEARCH_FIELDS[filters["field"]][0]})']
+    elif term:
+        parts = [f'Results for "{term}"']
+    else:
+        parts = ["All validated results"]
+    if "diagnosis" in filters:
+        parts.append("with diagnosis " + filters["diagnosis"])
+    if "department" in filters:
+        parts.append("from " + filters["department"])
     if "doctor" in filters:
         rows = query("SELECT CONCAT(first_name, ' ', last_name) AS name FROM doctors WHERE doctor_id = %s",
                      (filters["doctor"],))
@@ -771,14 +854,14 @@ def api_search(term=""):
     rows = find_results(term, filters)
     data = {"term": term, "filters": filters}
     data.update(chart_numbers(rows))
-    data["results"] = rows
+    data["results"] = rows if (term or filters.keys() - {"field"}) else []
     return as_json(data)
 
 
 @app.route("/api/suggest/<path:term>")
 def api_suggest(term):
     # suggestions for the search field
-    return as_json(find_matches(term.strip()))
+    return as_json(find_matches(term.strip(), request.args.get("field")))
 
 
 @app.route("/api/doctors")
@@ -823,7 +906,7 @@ def api_patient(patient_id):
 @app.route("/api/patients/<int:patient_id>/analyses/<code>")
 def api_patient_analysis(patient_id, code):
     # all values of one analysis of one patient, oldest first
-    rows = query(RESULTS + " AND p.patient_id = %s AND a.analysis_code = %s ORDER BY m.measurement_time",
+    rows = report_rows(RESULTS + " AND p.patient_id = %s AND a.analysis_code = %s ORDER BY m.measurement_time, r.result_id",
                  (patient_id, code))
     if not rows:
         abort(404, f"Patient {patient_id} has no validated result of the analysis {code}.")
@@ -844,6 +927,7 @@ def api_analysis(code):
 
 # ---------- errors ----------
 
+@app.errorhandler(400)
 @app.errorhandler(404)
 @app.errorhandler(405)
 @app.errorhandler(500)

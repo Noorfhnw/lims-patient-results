@@ -32,12 +32,23 @@
   </p>
 {% endmacro %}
 
-{# search field with Go button #}
-{% macro search_form(term="", filters={}) %}
+{# search field with Go button. only = the fields the form offers, for example ["doctor", "technician"] #}
+{% macro search_form(term="", filters={}, only=None) %}
   <form class="search" action="{{ url_for('search') }}" method="get" role="search">
+    {% for key in ("doctor", "technician", "department", "diagnosis") if key in filters %}
+      <input type="hidden" name="{{ key }}" value="{{ filters[key] }}">
+    {% endfor %}
+    <select id="search-in" name="field" aria-label="Search for">
+      {% for key, name in search_fields.items() if not only or key in only %}
+        <option value="{{ key }}" {% if filters.field == key %}selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+      {% if not only %}
+        <option value="" {% if term and not filters.field %}selected{% endif %}>All fields</option>
+      {% endif %}
+    </select>
     <div class="search-field">
       <input id="q" name="q" type="search" value="{{ term }}" autocomplete="off" aria-label="Search"
-             placeholder="patient, doctor, technician, analysis, diagnosis or LOINC number">
+             placeholder="search">
       <ul id="suggestions" class="suggestions" hidden></ul>
     </div>
     <label class="only">from <input type="date" name="start" value="{{ filters.start }}"></label>

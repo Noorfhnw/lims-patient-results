@@ -40,7 +40,12 @@
 </section>
 {% endif %}
 
-{% if not summary.results %}
+{% if not searched %}
+  <div class="empty mt-3">
+    Choose what you search for, type a term and press Go, or choose a period.
+    Results and patients are shown after a search. The <a href="{{ url_for('help_page') }}">help page</a> has examples.
+  </div>
+{% elif not summary.results %}
   <div class="empty mt-3">
     Nothing found.
     Search for a patient, a doctor, a technician, an analysis, a diagnosis, a LOINC number or a department,
@@ -103,9 +108,9 @@
               <td class="num"><span class="value">{{ r.final_value }}</span> <span class="unit">{{ r.unit }}</span></td>
               <td>{{ parts.flag(r.flag) }}</td>
               <td class="hide-narrow">
-                {% if r.icd10_code %}
-                  <a href="{{ url_for('diagnosis', code=r.icd10_code) }}" title="{{ r.diagnosis }}">{{ r.icd10_code }}</a>
-                {% endif %}
+                {% for d in r.diagnoses %}
+                  <a href="{{ url_for('diagnosis', code=d.icd10_code) }}" title="{{ d.diagnosis }}">{{ d.icd10_code }}</a>{{ ", " if not loop.last }}
+                {% endfor %}
               </td>
               <td class="hide-narrow">
                 {% if r.doctor %}<a href="{{ url_for('search', doctor=r.doctor_id) }}">{{ r.doctor }}</a>{% endif %}

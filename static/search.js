@@ -1,9 +1,19 @@
 // Suggestions under the search field.
-// While typing, the field asks the API what starts with these letters:  /api/suggest/gl
+// First the user chooses what to search for (patient, doctor, analysis ...).
+// While typing, the field asks the API what starts with these letters:  /api/suggest/gl?field=analysis
 // A click on a suggestion opens its page, the arrow keys and Enter work too.
 
 const searchField = document.getElementById("q");
+const searchIn = document.getElementById("search-in");  // the list of the fields
 const suggestionList = document.getElementById("suggestions");
+
+// placeholder of the search field for every field
+const PLACEHOLDER = {
+  patient: "name or ID of the patient", doctor: "name of the doctor", technician: "name of the technician",
+  analysis: "name or code of the analysis", diagnosis: "name or ICD-10 code of the diagnosis",
+  department: "name of the department", loinc: "LOINC number",
+  "": "patient, doctor, technician, analysis, diagnosis or LOINC number",
+};
 let typingTimer;
 let chosen = -1;  // the suggestion that is marked with the arrow keys
 
@@ -13,6 +23,12 @@ if (searchField && suggestionList) {
     typingTimer = setTimeout(loadSuggestions, 200);  // wait until the user stops typing
   });
   searchField.addEventListener("keydown", useKeys);
+  // another field: other placeholder and other suggestions
+  searchIn.addEventListener("change", () => {
+    searchField.placeholder = PLACEHOLDER[searchIn.value];
+    loadSuggestions();
+  });
+  searchField.placeholder = PLACEHOLDER[searchIn.value];
   // a click somewhere else closes the list
   document.addEventListener("click", event => {
     if (!event.target.closest(".search-field")) hideSuggestions();
@@ -23,7 +39,9 @@ async function loadSuggestions() {
   const text = searchField.value.trim();
   if (text.length < 2) return hideSuggestions();
   try {
-    const suggestions = await getJSON("/api/suggest/" + encodeURIComponent(text));
+    let url = "/api/suggest/" + encodeURIComponent(text);
+    if (searchIn.value) url += "?field=" + searchIn.value;
+    const suggestions = await getJSON(url);
     if (searchField.value.trim() === text) showSuggestions(suggestions);    // not if the user typed on
   } catch (error) {
     hideSuggestions();
