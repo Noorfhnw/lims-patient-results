@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Adds test data to my LIMS database so that the website has more to show:
-# diagnoses, more patients with lab orders and units.
+# diagnoses, more patients with lab orders, units and more analyses.
 #
 # python3 add_data.py       connects as MySQL root, like app.py --setup
 # python3 app.py --setup    afterwards, so that the web user can read the new tables
@@ -9,14 +9,19 @@
 # The script can be started again, a step that is already done is skipped.
 # All patients are invented. random.seed gives the same data every time.
 
+import json
 import random
 import sys
+import urllib.parse
+import urllib.request
 from datetime import date, datetime, timedelta
 
 from app import admin_connection
 
 random.seed(2026)
 LAST_DAY = datetime(2026, 11, 27, 18, 0)  # no order after this day
+LAST_OLD_ORDER = 42  # the orders 1 - 42 come from the ETL exercise
+LOINC_API = "https://clinicaltables.nlm.nih.gov/api/loinc_items/v3/search"  # same API as in week 10
 
 # ---------- reference data ----------
 
@@ -29,6 +34,11 @@ ANALYSES = {
     "WBC":   (4.0, 10.0, 1, [4, 5]),  "PLT":   (150, 400, 0, [4, 5]),  "HBA1C": (4.0, 6.0, 1, [1]),
     "INR":   (0.8, 1.2, 2, [6]),      "DDIM":  (0, 0.5, 2, [6]),       "UPROT": (0, 150, 0, [1, 2]),
     "FE":    (10, 30, 1, [1, 2]),
+    # the analyses of step 5
+    "CHOL":  (3.0, 5.0, 1, [1, 2]),   "LDL":   (1.0, 3.0, 1, [1, 2]),  "HDL":  (1.0, 2.2, 1, [1, 2]),
+    "TRIG":  (0.4, 1.7, 1, [1, 2]),   "AST":   (0, 40, 0, [1, 2]),     "GGT":  (0, 60, 0, [1, 2]),
+    "BILI":  (3, 21, 0, [1, 2]),      "UREA":  (2.5, 7.8, 1, [1, 2]),  "CA":   (2.15, 2.55, 2, [1, 2]),
+    "FERR":  (30, 300, 0, [3]),       "FT4":   (12, 22, 1, [3]),       "BNP":  (0, 125, 0, [3]),
 }
 
 # one entry per diagnosis
@@ -96,7 +106,43 @@ UNITS = [
     ("10^9/L",   "billion cells per litre",                         "10*9/L",    "number concentration"),
     ("%",        "percent",                                         "%",         "fraction"),
     ("INR",      "international normalized ratio",                  "{INR}",     "ratio"),
+    ("µg/L",     "microgram per litre",                             "ug/L",      "mass concentration"),
+    ("pmol/L",   "picomole per litre",                              "pmol/L",    "substance concentration"),
 ]
+
+# step 5, new analyses: code, name, unit, material, LOINC number
+NEW_ANALYSES = [
+    ("CHOL", "Cholesterol",                "mmol/L", "Serum", "14647-2"),
+    ("LDL",  "LDL cholesterol",            "mmol/L", "Serum", "22748-8"),
+    ("HDL",  "HDL cholesterol",            "mmol/L", "Serum", "14646-4"),
+    ("TRIG", "Triglycerides",              "mmol/L", "Serum", "14927-8"),
+    ("AST",  "Aspartate aminotransferase", "U/L",    "Serum", "1920-8"),
+    ("GGT",  "Gamma-glutamyltransferase",  "U/L",    "Serum", "2324-2"),
+    ("BILI", "Bilirubin total",            "µmol/L", "Serum", "14631-6"),
+    ("UREA", "Urea",                       "mmol/L", "Serum", "22664-7"),
+    ("CA",   "Calcium",                    "mmol/L", "Serum", "2000-8"),
+    ("FERR", "Ferritin",                   "µg/L",   "Serum", "2276-4"),
+    ("FT4",  "Free thyroxine",             "pmol/L", "Serum", "14920-3"),
+    ("BNP",  "NT-proBNP",                  "ng/L",   "Serum", "33762-6"),
+]
+
+# which of the new analyses are ordered for which diagnosis
+EXTRA_TESTS = {
+    "A41": {"BILI": (24, 55), "UREA": (9, 20)},
+    "D50": {"FERR": (4, 22)},
+    "D69": {"FERR": None},
+    "E03": {"FT4": (5.0, 10.5), "CHOL": (5.5, 7.0)},
+    "E05": {"FT4": (26, 48)},
+    "E11": {"CHOL": (5.6, 7.4), "LDL": (3.4, 4.9), "HDL": (0.7, 0.95), "TRIG": (2.0, 4.5)},
+    "E87": {"UREA": None, "CA": None},
+    "I21": {"CHOL": (5.5, 7.5), "LDL": (3.5, 5.2), "BNP": (300, 2500)},
+    "I26": {"BNP": (200, 1500)},
+    "I48": {"BNP": (400, 3000), "CA": None},
+    "J18": {"UREA": None},
+    "K76": {"AST": (55, 160), "GGT": (90, 380), "BILI": (24, 60)},
+    "N18": {"UREA": (10, 28), "CA": (1.85, 2.10)},
+    "Z00": {"CHOL": None, "LDL": None, "HDL": None, "TRIG": None, "AST": None, "CA": None},
+}
 
 # for the old orders: the first rule that fits gives the diagnosis. (analysis, flag) -> ICD-10 code
 RULES = [("TROP", "H", "I21"), ("DDIM", "H", "I26"), ("GLU", "H", "E11"), ("HBA1C", "H", "E11"),
@@ -301,46 +347,50 @@ def add_order(cursor, patient_id, diagnosis, time, first_order, previous, lookup
              if limits is not None or first_order or random.random() < 0.6]
 
     samples = {}  # material -> (sample_id, time the sample arrived in the lab)
-    results = 0
     for code in codes:
-        analysis_id, material = lookup["analyses"][code]
-        item_id = insert(cursor, "order_items", {"order_id": order_id, "analysis_id": analysis_id,
-                                                 "status": "Validated"})
-        if material not in samples:              # one tube per material
-            collected = minutes(time, 15, 45)
-            received = minutes(collected, 20, 55)
-            day = f"{collected:%y%m%d}"
-            barcodes[day] = barcodes.get(day, 0) + 1
-            sample_id = insert(cursor, "samples", {
-                "order_id": order_id, "sample_barcode": f"S{day}{barcodes[day]:04d}", "material": material,
-                "collection_time": collected, "received_time": received, "sample_status": "Received"})
-            samples[material] = (sample_id, received)
-        sample_id, received = samples[material]
+        add_result(cursor, order_id, time, code, diagnosis["tests"][code], diagnosis["course"], previous,
+                   first_order, samples, lookup, barcodes)
+    return len(codes)
 
-        value = next_value(code, diagnosis["tests"][code], previous.get(code), diagnosis["course"])
-        previous[code] = value
-        text = as_text(code, value)
-        measured = minutes(received, 20, 150)
-        measurement_id = insert(cursor, "measurements", {
-            "order_item_id": item_id, "sample_id": sample_id, "instrument_id": random.choice(ANALYSES[code][3]),
-            "measured_value": text, "measurement_time": measured, "instrument_flag": flag_of(code, text)})
 
-        comment = None
-        if not first_order and random.random() < 0.12:
-            comment = random.choice(["Delta-Check ok", "Vorwert vergleichbar"])
-        validated = minutes(measured, 40, 180)
-        result_id = insert(cursor, "results", {
-            "measurement_id": measurement_id, "technician_id": random.choice(lookup["technicians"]),
-            "final_value": text, "validation_status": "Validated", "validation_time": validated, "comment": comment})
+def add_result(cursor, order_id, order_time, code, limits, course, previous, first_order, samples, lookup, barcodes):
+    # one analysis of an order: order item, sample, measurement, result and transmissions
+    analysis_id, material = lookup["analyses"][code]
+    item_id = insert(cursor, "order_items", {"order_id": order_id, "analysis_id": analysis_id,
+                                             "status": "Validated"})
+    if material not in samples:  # one tube per material
+        collected = minutes(order_time, 15, 45)
+        received = minutes(collected, 20, 55)
+        day = f"{collected:%y%m%d}"
+        barcodes[day] = barcodes.get(day, 0) + 1
+        sample_id = insert(cursor, "samples", {
+            "order_id": order_id, "sample_barcode": f"S{day}{barcodes[day]:04d}", "material": material,
+            "collection_time": collected, "received_time": received, "sample_status": "Received"})
+        samples[material] = (sample_id, received)
+    sample_id, received = samples[material]
 
-        # the result is sent to the hospital system, sometimes also to the patient dossier
-        targets = ["HIS", "EPD"] if random.random() < 0.3 else ["HIS"]
-        for target in targets:
-            insert(cursor, "transmissions", {
-                "result_id": result_id, "target_system": target, "message_type": "ORU^R01",
-                "transmission_time": validated + timedelta(seconds=random.randint(20, 60)), "status": "Acknowledged"})
-        results += 1
-    return results
+    value = next_value(code, limits, previous.get(code), course)
+    previous[code] = value
+    text = as_text(code, value)
+    measured = minutes(received, 20, 150)
+    measurement_id = insert(cursor, "measurements", {
+        "order_item_id": item_id, "sample_id": sample_id, "instrument_id": random.choice(ANALYSES[code][3]),
+        "measured_value": text, "measurement_time": measured, "instrument_flag": flag_of(code, text)})
+
+    comment = None
+    if not first_order and random.random() < 0.12:
+        comment = random.choice(["Delta-Check ok", "Vorwert vergleichbar"])
+    validated = minutes(measured, 40, 180)
+    result_id = insert(cursor, "results", {
+        "measurement_id": measurement_id, "technician_id": random.choice(lookup["technicians"]),
+        "final_value": text, "validation_status": "Validated", "validation_time": validated, "comment": comment})
+
+    # the result is sent to the hospital system, sometimes also to the patient dossier
+    targets = ["HIS", "EPD"] if random.random() < 0.3 else ["HIS"]
+    for target in targets:
+        insert(cursor, "transmissions", {
+            "result_id": result_id, "target_system": target, "message_type": "ORU^R01",
+            "transmission_time": validated + timedelta(seconds=random.randint(20, 60)), "status": "Acknowledged"})
 
 
 def read_lookup(cursor):
@@ -366,10 +416,7 @@ def add_diagnoses_and_patients(cursor):
     lookup = read_lookup(cursor)
     cursor.execute("SELECT first_name, last_name FROM patients")
     used_names = set(cursor.fetchall())
-    # the last number of the sample barcodes of every day, so that the new barcodes are unique
-    cursor.execute("SELECT SUBSTRING(sample_barcode, 2, 6), MAX(SUBSTRING(sample_barcode, 8)) "
-                   "FROM samples GROUP BY 1")
-    barcodes = {day: int(number) for day, number in cursor.fetchall()}
+    barcodes = read_barcodes(cursor)
 
     patients = orders = results = 0
     for diagnosis in DIAGNOSES:
@@ -383,6 +430,94 @@ def add_diagnoses_and_patients(cursor):
                 orders += 1
     print(f"ADDED: {len(DIAGNOSES)} diagnoses, a diagnosis for {old_orders} old orders,")
     print(f"       {patients} patients, {orders} lab orders, {results} validated results")
+
+
+def read_barcodes(cursor):
+    # last barcode number of every day, so the new barcodes are unique
+    cursor.execute("SELECT SUBSTRING(sample_barcode, 2, 6), MAX(SUBSTRING(sample_barcode, 8)) "
+                   "FROM samples GROUP BY 1")
+    return {day: int(number) for day, number in cursor.fetchall()}
+
+
+# ---------- step 5: more analyses ----------
+
+def unit_id_of(cursor, symbol):
+    # the ID of a unit
+    cursor.execute("SELECT unit_id FROM units WHERE symbol = %s", (symbol,))
+    row = cursor.fetchone()
+    if row:
+        return row[0]
+    for unit_symbol, name, ucum_code, quantity in UNITS:
+        if unit_symbol == symbol:
+            return insert(cursor, "units", {"symbol": symbol, "unit_name": name, "ucum_code": ucum_code,
+                                            "quantity": quantity})
+    raise ValueError(f"the unit {symbol} is not in the list UNITS")
+
+
+def fetch_loinc(loinc_num):
+    # ask the LOINC web API for one LOINC number
+    address = LOINC_API + "?" + urllib.parse.urlencode({
+        "type": "question", "terms": "", "q": f'LOINC_NUM:"{loinc_num}"',
+        "df": "LOINC_NUM,LONG_COMMON_NAME", "ef": "COMPONENT,PROPERTY,METHOD_TYP,SHORTNAME,units"})
+    with urllib.request.urlopen(address, timeout=30) as response:
+        # answer format: [total, [codes], {field: [values]}, [[display fields]]]
+        total, codes, extra, display = json.load(response)[:4]
+    if loinc_num not in codes:
+        raise ValueError(f"LOINC does not know the number {loinc_num}")
+    position = codes.index(loinc_num)
+    return {"long_common_name": display[position][1], "short_name": extra["SHORTNAME"][position] or None,
+            "component": extra["COMPONENT"][position], "property": extra["PROPERTY"][position] or None,
+            "method": extra["METHOD_TYP"][position] or None,
+            "units": [unit["unit"] for unit in (extra["units"][position] or []) if unit.get("unit")]}
+
+
+def add_more_analyses(cursor):
+    # twelve more analyses with LOINC code, and results for them in the orders of step 3
+    random.seed(2027)  # own seed, so the step gives the same data when it runs alone
+    loaded_at = datetime.now().replace(microsecond=0)
+    for code, name, unit, material, loinc_num in NEW_ANALYSES:
+        unit_id = unit_id_of(cursor, unit)
+        analysis_id = insert(cursor, "analyses", {"analysis_code": code, "analysis_name": name, "unit": unit,
+                                                  "sample_type": material, "unit_id": unit_id})
+        loinc = fetch_loinc(loinc_num)
+        cursor.execute("SELECT ucum_code FROM units WHERE unit_id = %s", (unit_id,))
+        same_unit = cursor.fetchone()[0] in loinc["units"]           # LOINC uses the same unit as the lab
+        insert(cursor, "loinc_codes", {
+            "loinc_num": loinc_num, "analysis_id": analysis_id, "long_common_name": loinc["long_common_name"],
+            "short_name": loinc["short_name"], "component": loinc["component"], "property": loinc["property"],
+            "method": loinc["method"], "loinc_unit": loinc["units"][0] if loinc["units"] else None,
+            "unit_matches_lab": 1 if same_unit else 0, "is_preferred": 1, "loaded_at": loaded_at})
+
+    # results for the new analyses, depending on the diagnosis
+    lookup = read_lookup(cursor)
+    barcodes = read_barcodes(cursor)
+    courses = {diagnosis["code"]: diagnosis["course"] for diagnosis in DIAGNOSES}
+    cursor.execute("""
+        SELECT o.order_id, o.patient_id, o.order_time, od.icd10_code
+        FROM lab_orders o
+        JOIN order_diagnoses od ON od.order_id = o.order_id
+        WHERE o.order_id > %s AND o.status = 'Completed'
+        ORDER BY o.patient_id, o.order_time, o.order_id""", (LAST_OLD_ORDER,))
+    results = 0
+    last_patient = None
+    for order_id, patient_id, order_time, icd10_code in cursor.fetchall():
+        first_order = patient_id != last_patient
+        if first_order:
+            previous = {}  # last value of every analysis of this patient
+            last_patient = patient_id
+        # the tubes that the order already has
+        cursor.execute("SELECT material, sample_id, received_time FROM samples WHERE order_id = %s "
+                       "ORDER BY sample_id", (order_id,))
+        samples = {}
+        for material, sample_id, received in cursor.fetchall():
+            samples.setdefault(material, (sample_id, received))
+        for code, limits in EXTRA_TESTS.get(icd10_code, {}).items():
+            # the important analyses always, the normal ones not at every follow-up
+            if limits is not None or first_order or random.random() < 0.6:
+                add_result(cursor, order_id, order_time, code, limits, courses[icd10_code], previous,
+                           first_order, samples, lookup, barcodes)
+                results += 1
+    return len(NEW_ANALYSES), results
 
 
 def is_empty(cursor, table):
@@ -403,6 +538,12 @@ def main():
             print(f"ADDED: {add_units(cursor)} units, every analysis has its unit_id")
         else:
             print("The units are already in the database.")
+        cursor.execute("SELECT COUNT(*) FROM analyses WHERE analysis_code = %s", (NEW_ANALYSES[0][0],))
+        if cursor.fetchone()[0] == 0:
+            analyses, results = add_more_analyses(cursor)
+            print(f"ADDED: {analyses} analyses with their LOINC code, {results} validated results for them")
+        else:
+            print("The additional analyses are already in the database.")
         connection.commit()  # everything or nothing
     except Exception:
         connection.rollback()
