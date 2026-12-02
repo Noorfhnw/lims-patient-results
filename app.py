@@ -378,8 +378,9 @@ def all_technicians():
         SELECT t.technician_id, CONCAT(t.first_name, ' ', t.last_name) AS name,
                COALESCE(SUM(r.validation_status = 'Validated'), 0) AS validated,
                COALESCE(SUM(r.validation_status = 'Rejected'), 0)  AS rejected,
-               ROUND(AVG(TIMESTAMPDIFF(MINUTE, m.measurement_time, r.validation_time))) AS minutes,
-               MAX(r.validation_time) AS last_validation
+               ROUND(AVG(CASE WHEN r.validation_status = 'Validated'
+                         THEN TIMESTAMPDIFF(SECOND, m.measurement_time, r.validation_time) END) / 60) AS minutes,
+               MAX(CASE WHEN r.validation_status = 'Validated' THEN r.validation_time END) AS last_validation
         FROM technicians t
         LEFT JOIN results r      ON r.technician_id  = t.technician_id
         LEFT JOIN measurements m ON m.measurement_id = r.measurement_id
@@ -668,9 +669,30 @@ def cumulative_report(patient):
 
 @app.route("/")
 def home():
-    return render_template("home.html", stats=statistics(),
-                           diagnoses=all_diagnoses(), departments=all_departments(),
-                           analyses=query("SELECT analysis_code AS code, analysis_name AS name FROM analyses ORDER BY analysis_name"))
+    view = request.args.get("view", "diagnoses")
+    if view not in ("diagnoses", "analyses", "activity"):
+        view = "diagnoses"
+    weeks = []
+    if view != "activity":
+        counts = query("""
+            SELECT DATE_SUB(DATE(m.measurement_time), INTERVAL WEEKDAY(m.measurement_time) DAY) AS monday,
+                   COUNT(*) AS total
+            FROM measurements m JOIN results r USING (measurement_id)
+            WHERE r.validation_status = 'Validated' AND m.measurement_time IS NOT NULL
+            GROUP BY monday ORDER BY monday""")
+        if counts:
+            by_week = {w["monday"]: w["total"] for w in counts}
+            monday = counts[0]["monday"]
+            last = counts[-1]["monday"]
+            while monday <= last:
+                weeks.append(dict(start=monday, end=monday + timedelta(days=6), count=by_week.get(monday, 0)))
+                monday += timedelta(weeks=1)
+    return render_template("home.html", stats=statistics(), view=view, weeks=weeks,
+                           diagnoses=all_diagnoses() if view == "diagnoses" else [],
+                           departments=all_departments() if view == "activity" else [],
+                           analyses=query("""SELECT a.analysis_code AS code, a.analysis_name AS name, a.sample_type,
+                                                    u.symbol AS unit FROM analyses a LEFT JOIN units u USING (unit_id)
+                                             ORDER BY a.analysis_name""") if view == "analyses" else [])
 
 
 @app.route("/search")
@@ -775,11 +797,15 @@ def diagnosis(code):
 def patient(patient_id):
     # one patient: the cumulative lab report
     person = load_patient(patient_id)
-    for order in person["orders"]:               # put every result under its order (for the order list)
-        order["results"] = [r for r in person["results"] if r["order_id"] == order["order_id"]]
+    by_order = {}
+    for result in person["results"]:
+        by_order.setdefault(result["order_id"], []).append(result)
+    for order in person["orders"]:
+        order["results"] = by_order.get(order["order_id"], [])
     columns, sections = cumulative_report(person)
     return render_template("patient.html", patient=person, summary=summary(person["results"]),
-                           columns=columns, sections=sections)
+                           columns=columns, sections=sections,
+                           order_view=request.args.get("view") == "orders" or not person["results"])
 
 
 @app.route("/analysis/<code>")

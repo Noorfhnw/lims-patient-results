@@ -1,57 +1,49 @@
 {% extends "base.html" %}
 {% import "_parts.html" as parts %}
-{% block title %}Home{% endblock %}
+{% block title %}Laboratory workspace{% endblock %}
 
 {% block content %}
-<section class="page-head">
-  <h1>Patient results of the laboratory</h1>
-  <p>
-    This website shows the data of a laboratory information management system (LIMS).
-    Doctors order analyses for their patients, the laboratory measures the samples and validates the results.
-    Here you can look up the validated results of every patient and every diagnosis, see which of them
-    are outside the reference range, and follow every analysis to its entry in LOINC, UniProt or ChEBI.
-    <a href="{{ url_for('about') }}">More about the database</a>
-  </p>
+<header class="workspace-heading">
+  <div>
+    <h1>Laboratory workspace</h1>
+    <p>Find a patient and review validated laboratory results across orders.</p>
+    {# about text #}
+    <p>
+      This website is the user interface of the database of a laboratory information management system (LIMS).
+      The database follows a lab order from the request of the doctor to the validated result: orders, samples,
+      measurements and results of {{ stats.patients }} test patients, linked to reference data from LOINC,
+      UniProt, ChEBI and ICD-10.
+      <a href="{{ url_for('about') }}">About the database</a>
+    </p>
+  </div>
+  {% if stats.first_order and stats.last_order %}
+    <div class="date-range"><span>Order period</span>{{ stats.first_order|day }} to {{ stats.last_order|day }}</div>
+  {% endif %}
+</header>
+
+<section class="lookup-panel" aria-labelledby="lookup-title">
+  <h2 id="lookup-title">Find a patient or result</h2>
+  {{ parts.search_form() }}
 </section>
 
-<!-- statistics of the database entries -->
-<section class="figures" aria-label="Statistics of the database">
+<section class="metric-strip" aria-label="Database totals">
   {% for label, value in [("Patients", stats.patients), ("Lab orders", stats.orders),
-                          ("Validated results", stats.validated_results), ("Diagnoses", stats.diagnoses),
-                          ("Analyses", stats.analyses), ("LOINC codes", stats.loinc_codes),
-                          ("UniProt proteins", stats.proteins), ("ChEBI compounds", stats.compounds)] %}
-    <div class="figure">
-      <div class="label-text">{{ label }}</div>
-      <div class="value">{{ value }}</div>
-    </div>
+                          ("Validated results", stats.validated_results), ("Analyses", stats.analyses)] %}
+    <div><span>{{ label }}</span><strong>{{ "{:,}".format(value) }}</strong></div>
   {% endfor %}
 </section>
 
-<!-- search -->
-<section class="block">
-  <div class="block-head">
-    <h2>Search</h2>
-  </div>
-  <div>
-    {{ parts.search_form() }}
-    <p class="examples">
-      Examples:
-      <a href="{{ url_for('search', term='Müller', field='patient') }}">Müller</a>
-      <a href="{{ url_for('search', term='glucose', field='analysis') }}">glucose</a>
-      <a href="{{ url_for('search', term='diabetes', field='diagnosis') }}">diabetes</a>
-      <a href="{{ url_for('search', term='I21', field='diagnosis') }}">I21</a>
-      <a href="{{ url_for('search', term='TROP', field='analysis') }}">TROP</a>
-      <a href="{{ url_for('search', term='718-7', field='loinc') }}">718-7</a>
-      <a href="{{ url_for('search', term='Cardiology', field='department') }}">Cardiology</a>
-      <a href="{{ url_for('search', term='glucose', field='analysis', start='2026-10-01', end='2026-10-31') }}">glucose in October</a>
-    </p>
-  </div>
-</section>
+<nav class="view-tabs" aria-label="Workspace views">
+  {% for key, text in [("diagnoses","Diagnosis index"), ("analyses","Analysis catalogue"), ("activity","Result statistics")] %}
+    <a href="{{ url_for('home', view=key) }}" {% if view == key %}aria-current="page"{% endif %}>{{ text }}</a>
+  {% endfor %}
+</nav>
 
+{% if view == "activity" %}
 <!-- charts -->
 <section class="block">
   <div class="block-head">
-    <h2>Statistics</h2>
+    <h2>Result statistics</h2>
   </div>
   <div>
     <div class="toolbar">
@@ -79,52 +71,61 @@
     </div>
   </div>
 </section>
-
-<!-- table for browsing: every row links to the page of the diagnosis -->
-<section class="block">
-  <div class="block-head">
-    <h2>Browse diagnoses</h2>
-  </div>
-  <div class="table-responsive">
-    <table class="report">
-      <thead><tr>
-        <th>ICD-10</th><th>Diagnosis</th><th class="hide-narrow">Chapter</th>
-        <th class="num">Patients</th><th class="num">Orders</th><th class="num">Results</th><th class="num">Outside range</th>
-      </tr></thead>
-      <tbody>
-        {% for d in diagnoses %}
-          <tr>
-            <td class="mono">{{ d.icd10_code }}</td>
+{% else %}
+<div class="overview-layout">
+  <section class="register panel" aria-labelledby="register-title">
+    <header class="panel-heading"><h2 id="register-title">{{ "Diagnoses" if view == "diagnoses" else "Analyses" }}</h2>
+      <span>{{ diagnoses|length if view == "diagnoses" else analyses|length }} entries</span>
+    </header>
+    <div class="table-responsive">
+      <table class="report register-table">
+        {% if view == "diagnoses" %}
+          <thead><tr><th>ICD-10</th><th>Diagnosis</th><th class="num">Patients</th><th class="num">Results</th><th class="num">Outside range</th></tr></thead>
+          <tbody>{% for d in diagnoses %}<tr>
+            <td><a class="code-chip" href="{{ url_for('diagnosis', code=d.icd10_code) }}">{{ d.icd10_code }}</a></td>
             <td><a href="{{ url_for('diagnosis', code=d.icd10_code) }}">{{ d.diagnosis_name }}</a></td>
-            <td class="hide-narrow muted">{{ d.chapter }}</td>
-            <td class="num">{{ d.patients }}</td>
-            <td class="num">{{ d.orders }}</td>
-            <td class="num">{{ d.results }}</td>
-            <td class="num">
-              {% if d.outside %}<span class="flag flag-H">{{ d.outside }}</span>{% else %}<span class="muted">0</span>{% endif %}
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
-
-<!-- browse the analyses -->
-<section class="block">
-  <div class="block-head">
-    <h2>Browse analyses</h2>
-  </div>
-  <div class="chips">
-    {% for a in analyses|sort(attribute="name") %}
-      <a href="{{ url_for('analysis', code=a.code) }}"><b>{{ a.code }}</b>{{ a.name }}</a>
-    {% endfor %}
-  </div>
-</section>
+            <td class="num">{{ d.patients }}</td><td class="num">{{ d.results }}</td><td class="num">{{ d.outside or 0 }}</td>
+          </tr>{% else %}<tr><td colspan="5">No diagnoses recorded.</td></tr>{% endfor %}</tbody>
+        {% else %}
+          <thead><tr><th>Code</th><th>Analysis</th><th>Specimen</th><th>Unit</th></tr></thead>
+          <tbody>{% for a in analyses %}<tr>
+            <td><a class="code-chip" href="{{ url_for('analysis', code=a.code) }}">{{ a.code }}</a></td>
+            <td><a href="{{ url_for('analysis', code=a.code) }}">{{ a.name }}</a></td>
+            <td>{{ a.sample_type or "-" }}</td><td>{{ a.unit or "-" }}</td>
+          </tr>{% else %}<tr><td colspan="4">No analyses recorded.</td></tr>{% endfor %}</tbody>
+        {% endif %}
+      </table>
+    </div>
+  </section>
+  <aside class="overview-aside">
+    <section class="panel activity-preview">
+      <header class="panel-heading"><h2>Weekly result volume</h2></header>
+      {% if weeks %}
+        {% set peak = weeks|map(attribute='count')|max %}
+        <div class="volume-graph" aria-label="Weekly validated results. Select a week to see its results.">
+          {% for w in weeks %}
+            <a href="{{ url_for('search', start=w.start, end=w.end) }}" style="--height: {{ 100 * w.count / peak }}%"
+               aria-label="Week of {{ w.start|day }}, {{ w.count }} results" title="Week of {{ w.start|day }}, {{ w.count }} results"><i></i></a>
+          {% endfor %}
+        </div>
+        <div class="volume-axis"><span>{{ weeks[0].start.strftime('%d %b') }}</span><span>{{ weeks[-1].start.strftime('%d %b %Y') }}</span></div>
+        <p class="graph-caption">Peak week <strong>{{ peak }} results</strong></p>
+      {% else %}<p class="muted">No dated measurements recorded.</p>{% endif %}
+    </section>
+    <section class="panel references-panel">
+      <header class="panel-heading"><h2>Reference databases</h2></header>
+      <dl>{% for name, count in [("ICD-10 diagnoses", stats.diagnoses), ("LOINC codes", stats.loinc_codes),
+            ("UniProt proteins", stats.proteins), ("ChEBI compounds", stats.compounds)] %}
+        <div><dt>{{ name }}</dt><dd>{{ count }}</dd></div>
+      {% endfor %}</dl>
+    </section>
+  </aside>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
-<script>
+{% if view == "activity" %}<script>
   // charts of the chosen department
   const department = document.getElementById("department");
 
@@ -138,5 +139,5 @@
 
   department.addEventListener("change", showCharts);  // another department -> load the charts again
   showCharts();
-</script>
+</script>{% endif %}
 {% endblock %}

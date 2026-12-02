@@ -9,17 +9,19 @@ const suggestionList = document.getElementById("suggestions");
 
 // placeholder of the search field for every field
 const PLACEHOLDER = {
-  patient: "name or ID of the patient", doctor: "name of the doctor", technician: "name of the technician",
+  patient: "Patient name or ID", doctor: "Doctor name", technician: "Technician name",
   analysis: "name or code of the analysis", diagnosis: "name or ICD-10 code of the diagnosis",
   department: "name of the department", loinc: "LOINC number",
   "": "patient, doctor, technician, analysis, diagnosis or LOINC number",
 };
 let typingTimer;
+let suggestionVersion = 0;
 let chosen = -1;  // the suggestion that is marked with the arrow keys
 
 if (searchField && suggestionList) {
   searchField.addEventListener("input", () => {
     clearTimeout(typingTimer);
+    hideSuggestions();
     typingTimer = setTimeout(loadSuggestions, 200);  // wait until the user stops typing
   });
   searchField.addEventListener("keydown", useKeys);
@@ -37,14 +39,16 @@ if (searchField && suggestionList) {
 
 async function loadSuggestions() {
   const text = searchField.value.trim();
-  if (text.length < 2) return hideSuggestions();
+  hideSuggestions();
+  if (text.length < 2 && !/^\d$/.test(text)) return;
+  const version = suggestionVersion;
   try {
     let url = "/api/suggest/" + encodeURIComponent(text);
     if (searchIn.value) url += "?field=" + searchIn.value;
     const suggestions = await getJSON(url);
-    if (searchField.value.trim() === text) showSuggestions(suggestions);    // not if the user typed on
+    if (version === suggestionVersion) showSuggestions(suggestions);
   } catch (error) {
-    hideSuggestions();
+    if (version === suggestionVersion) hideSuggestions();
   }
 }
 
@@ -57,6 +61,11 @@ function showSuggestions(suggestions) {
     const link = document.createElement("a");
     link.href = suggestion.url;
     link.append(type, suggestion.text);
+    if (suggestion.type === "Patient") {
+      const id = document.createElement("small");
+      id.textContent = "PID " + suggestion.id;
+      link.append(id);
+    }
     const item = document.createElement("li");
     item.append(link);
     suggestionList.append(item);
@@ -65,6 +74,7 @@ function showSuggestions(suggestions) {
 }
 
 function hideSuggestions() {
+  suggestionVersion++;
   suggestionList.hidden = true;
   suggestionList.innerHTML = "";
   chosen = -1;

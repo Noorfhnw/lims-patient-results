@@ -1,12 +1,30 @@
 # tests of the website. They only read the database:  python3 -m unittest discover -s tests -v
 import unittest
 from collections import Counter
+from pathlib import Path
+from subprocess import CompletedProcess
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import app as lims
 
 
 class ReportLogicTests(unittest.TestCase):
+    def test_failed_export_preserves_the_previous_dump(self):
+        with TemporaryDirectory() as temp:
+            target = Path(temp) / "lims_dump.sql"
+            target.write_text("previous dump")
+
+            def fail(command, **kwargs):
+                output = next(arg.split("=", 1)[1] for arg in command if arg.startswith("--result-file="))
+                Path(output).write_text("incomplete dump")
+                return CompletedProcess(command, 1, stderr="connection lost")
+
+            with patch.object(lims, "DUMP_FILE", target), patch("shutil.which", return_value="mysqldump"), \
+                    patch("subprocess.run", side_effect=fail), self.assertRaisesRegex(SystemExit, "connection lost"):
+                lims.dump()
+            self.assertEqual("previous dump", target.read_text())
+
     def test_only_finite_measurements_are_plotted(self):
         for text in ("<3", None, "NaN", "Infinity", "1e999"):
             self.assertIsNone(lims.to_number(text))
@@ -96,9 +114,25 @@ class DatabaseReportTests(unittest.TestCase):
                   JOIN results r USING (measurement_id)
                   WHERE oi.order_id = o.order_id AND r.validation_status = 'Validated')""")
         for order in pending:
-            page = self.client.get(f'/patient/{order["patient_id"]}').get_data(as_text=True)
+            page = self.client.get(f'/patient/{order["patient_id"]}?view=orders').get_data(as_text=True)
             self.assertRegex(page, rf'No validated result yet \({order["tests"]} analys(?:is|es) ordered\)')
             self.assertNotIn("built-in method", page)
+
+    def test_staff_timing_uses_only_validated_results(self):
+        with lims.app.test_request_context():
+            technicians = lims.all_technicians()
+            rows = lims.query("""SELECT r.technician_id, r.validation_time, m.measurement_time
+                                 FROM results r JOIN measurements m USING (measurement_id)
+                                 WHERE r.validation_status = 'Validated'""")
+        for technician in technicians:
+            reviews = [r for r in rows if r["technician_id"] == technician["technician_id"] and r["validation_time"]]
+            seconds = [(r["validation_time"] - r["measurement_time"]).total_seconds()
+                       for r in reviews if r["measurement_time"]]
+            self.assertEqual(max((r["validation_time"] for r in reviews), default=None), technician["last_validation"])
+            if seconds:
+                self.assertAlmostEqual(sum(seconds) / (60 * len(seconds)), technician["minutes"], delta=0.5)
+            else:
+                self.assertIsNone(technician["minutes"])
 
 
 if __name__ == "__main__":

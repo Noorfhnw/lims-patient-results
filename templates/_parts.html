@@ -51,12 +51,14 @@
              placeholder="search">
       <ul id="suggestions" class="suggestions" hidden></ul>
     </div>
-    <label class="only">from <input type="date" name="start" value="{{ filters.start }}"></label>
-    <label class="only">to <input type="date" name="end" value="{{ filters.end }}"></label>
-    <label class="only">
-      <input type="checkbox" name="flag" value="abnormal" {% if filters.flag %}checked{% endif %}>
-      outside range only
-    </label>
     <button type="submit">Go</button>
+    <details class="search-filters" {% if filters.start or filters.end or filters.flag %}open{% endif %}>
+      <summary>Search filters</summary>
+      <div>
+        <label class="only">From <input type="date" name="start" value="{{ filters.start }}"></label>
+        <label class="only">To <input type="date" name="end" value="{{ filters.end }}"></label>
+        <label class="only"><input type="checkbox" name="flag" value="abnormal" {% if filters.flag %}checked{% endif %}> Outside range only</label>
+      </div>
+    </details>
   </form>
 {% endmacro %}

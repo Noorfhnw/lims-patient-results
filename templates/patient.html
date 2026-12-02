@@ -2,68 +2,52 @@
 {% import "_parts.html" as parts %}
 {% block title %}{{ patient.last_name }} {{ patient.first_name }}{% endblock %}
 
-{# The laboratory report of one patient, built like the lab view of a hospital information system:
-   patient bar on top, cumulative table (analyses x orders) on the left, curve of one analysis on the right. #}
-
 {% block content %}
-<section class="page-head">
-  <div class="crumbs"><a href="{{ url_for('home') }}">Home</a> / <a href="{{ url_for('search') }}">Results</a> / Patient {{ patient.patient_id }}</div>
-</section>
-
-<!-- patient bar: who the report is about -->
-<section class="patient-bar">
-  <div class="who">
-    <h1>{{ patient.last_name }} {{ patient.first_name }}</h1>
-    <span>{{ patient.sex or "sex not recorded" }}</span>
-    <span>born {{ patient.date_of_birth|day }} ({{ patient.age }} years)</span>
-    <span class="pid">PID {{ patient.patient_id }}</span>
-  </div>
-  <div class="counts">
-    <span><b>{{ patient.orders|length }}</b> lab orders</span>
-    <span><b>{{ summary.results }}</b> validated results</span>
-    <span><b>{{ summary.outside }}</b> outside range{% if summary.results %} ({{ summary.outside_percent }} %){% endif %}</span>
-  </div>
-  {% if patient.diagnoses %}
-    <div class="counts">
-      <span>Diagnoses:</span>
-      {% for d in patient.diagnoses %}
-        <span><a href="{{ url_for('diagnosis', code=d.icd10_code) }}"><b>{{ d.icd10_code }}</b> {{ d.diagnosis }}</a></span>
-      {% endfor %}
+<nav class="record-path" aria-label="Breadcrumb"><a href="{{ url_for('home') }}">Workspace</a><span>/</span><a href="{{ url_for('search') }}">Result search</a><span>/</span>Patient record</nav>
+<header class="record-header">
+  <div class="identity">
+    <div class="initials" aria-hidden="true">{{ patient.first_name[:1] }}{{ patient.last_name[:1] }}</div>
+    <div><div class="record-id">Patient ID {{ patient.patient_id }}</div>
+      <h1>{{ patient.last_name }}, {{ patient.first_name }}</h1>
+      <div class="demographics">{{ patient.sex|capitalize if patient.sex else "Sex unknown" }}, born {{ patient.date_of_birth|day }}, {{ patient.age }} years</div>
     </div>
-  {% endif %}
-</section>
+  </div>
+  <dl class="record-totals">
+    {% for label, count in [("Orders",patient.orders|length), ("Results",summary.results), ("Outside range",summary.outside)] %}
+      <div><dt>{{ label }}</dt><dd>{{ count }}</dd></div>
+    {% endfor %}
+  </dl>
+</header>
+{% if patient.diagnoses %}
+<div class="record-diagnoses"><strong>Diagnoses</strong>{% for d in patient.diagnoses %}
+  <a href="{{ url_for('diagnosis', code=d.icd10_code) }}"><b>{{ d.icd10_code }}</b> {{ d.diagnosis }}</a>{% endfor %}</div>
+{% endif %}
 
+<nav class="view-tabs record-tabs" aria-label="Patient record views">
+  {% if summary.results %}<a href="{{ url_for('patient', patient_id=patient.patient_id) }}" {% if not order_view %}aria-current="page"{% endif %}>Cumulative results</a>{% endif %}
+  <a href="{{ url_for('patient', patient_id=patient.patient_id, view='orders') }}" {% if order_view %}aria-current="page"{% endif %}>Order history</a>
+  <a class="tab-utility" href="{{ url_for('api_patient', patient_id=patient.patient_id) }}">Record JSON</a>
+</nav>
 {% if not patient.orders %}
-  <div class="empty mt-4">No laboratory order is stored for this patient.</div>
-{% else %}
-
-{% if summary.results %}
-<div class="row g-4 workspace">
-
-  <!-- left: cumulative report, one line per analysis and one column per lab order -->
-  <section class="col-lg-7">
-    <div class="pane-head">
-      <h2>Laboratory: cumulative report</h2>
-    </div>
-
-    <div class="toolbar">
+<div class="empty mt-3">No laboratory order is stored for this patient.</div>
+{% elif not order_view %}
+<div class="record-layout" data-analysis-url="{{ url_for('analysis', code='__code__') }}" data-api="{{ url_for('api_patient', patient_id=patient.patient_id) }}">
+  <section class="panel matrix-panel">
+    <header class="panel-heading"><h2>Cumulative laboratory results</h2><span>Newest order first</span></header>
+    <div class="matrix-toolbar">
       <label for="section">Section</label>
-      <select id="section">
-        <option value="">All sections</option>
-        {% for section in sections %}<option>{{ section }}</option>{% endfor %}
-      </select>
-      <label class="only"><input type="checkbox" id="only-outside"> outside range only</label>
+      <select id="section"><option value="">All sections</option>{% for section in sections %}<option>{{ section }}</option>{% endfor %}</select>
+      <label><input type="checkbox" id="only-outside"> Outside range only</label>
     </div>
-
-    <div class="table-responsive">
+    <div class="table-responsive matrix-scroll" tabindex="0" aria-label="Laboratory results by order">
       <table class="cumulative">
         <thead>
           <tr>
             <th>Analysis</th>
             <th>Unit</th>
-            {% for order in columns %}
+            {% for order in columns|reverse %}
               <th class="num">
-                {{ order.order_time|day }}<br>
+                <a href="{{ url_for('patient', patient_id=patient.patient_id, view='orders', _anchor='order-' ~ order.order_id) }}">{{ order.order_time|day }}</a><br>
                 <span class="time">{{ order.order_time|clock }}</span>
                 {% if order.priority != "Routine" %}<br><span class="tag stat">{{ order.priority }}</span>{% endif %}
               </th>
@@ -76,16 +60,16 @@
             {% for line in lines %}
               <tr class="line" data-code="{{ line.code }}" data-count="{{ line.count }}"
                   data-outside="{{ 1 if line.outside else 0 }}">
-                <th scope="row"><button type="button">{{ line.name }}</button></th>
+                <th scope="row"><button type="button" aria-controls="trend-panel" aria-pressed="false">{{ line.name }}</button></th>
                 <td class="unit">{{ line.unit }}</td>
-                {% for order in columns %}
+                {% for order in columns|reverse %}
                   <td class="num">
                     {% for result in line.cells.get(order.order_id, []) %}
                       <div class="{{ 'high' if result.flag == 'H' else 'low' if result.flag == 'L' }}"
                            title="{{ result.measurement_time|minute }}{% if result.comment %} - {{ result.comment }}{% endif %}">
                         {{ result.final_value }}{% if result.flag == "H" %} &uarr;{% elif result.flag == "L" %} &darr;{% endif %}
                       </div>
-                    {% endfor %}
+                    {% else %}<span class="missing" aria-label="No result">-</span>{% endfor %}
                   </td>
                 {% endfor %}
               </tr>
@@ -97,42 +81,38 @@
     <p id="no-lines" class="muted mt-2" hidden>No analysis matches this selection.</p>
     <p class="legend">
       <span class="high">&uarr; above</span> <span class="low">&darr; below</span> the reference range.
-      Click an analysis to see its curve.
+      Select an analysis to see its measurements.
     </p>
   </section>
 
-  <!-- right: curve of the chosen analysis and the pie chart of all results -->
-  <section class="col-lg-5">
-    <div class="pane sticky-lg-top">
-      <div class="pane-head">
-        <h2>Curve: <span id="curve-name">&nbsp;</span> (<span id="curve-unit"></span>)</h2>
+
+  <aside class="panel trend-panel" id="trend-panel" aria-label="Selected analysis">
+    <div class="panel-heading"><h2>Measurement trend</h2><span id="curve-code"></span></div>
+    <div id="trend-content" hidden>
+      <div class="trend-reading"><h3 id="curve-name"></h3>
+        <strong id="curve-value"></strong> <span id="curve-unit"></span>
+        <span id="curve-flag"></span><p id="curve-time"></p>
       </div>
       <div id="chart-curve" class="chart"></div>
       <p id="curve-note" class="note" hidden></p>
-      <p class="examples">
-        <a id="curve-analysis" href="#">details of the analysis</a>
-        <a id="curve-loinc" class="out" href="#" target="_blank" rel="noopener" hidden></a>
-        <a id="curve-json" href="#">JSON</a>
-      </p>
-
-      <div class="pane-head mt-3">
-        <h2>All results of the patient</h2>
+      <div class="trend-history"><h3>Recent measurements</h3>
+        <table class="report"><thead><tr><th>Measured</th><th class="num">Value</th><th>Flag</th></tr></thead>
+          <tbody id="trend-rows"></tbody></table>
       </div>
-      {{ parts.key() }}
-      <div id="chart-flags" class="chart small"></div>
+      <div class="trend-links"><a id="curve-analysis">Analysis details</a><a id="curve-loinc" target="_blank" rel="noopener" hidden></a><a id="curve-json">JSON</a></div>
     </div>
-  </section>
+    <p id="trend-status" role="status">Loading measurements...</p>
+  </aside>
 </div>
-{% endif %}
+{% else %}
 
-<!-- the single orders with material, time of the measurement, comments and LOINC links -->
 <section class="block">
   <div class="block-head">
     <h2>Results by order</h2>
   </div>
   <div>
     {% for order in patient.orders %}
-      <div class="order">
+      <article class="order" id="order-{{ order.order_id }}">
         <div class="order-head">
           <span class="code">Order {{ order.order_id }}</span>
           <span>{{ order.order_time|minute }}</span>
@@ -176,7 +156,7 @@
             No validated result yet ({{ order["items"] }} {{ "analysis" if order["items"] == 1 else "analyses" }} ordered).
           </p>
         {% endif %}
-      </div>
+      </article>
     {% endfor %}
 
     <p class="examples mt-3">
@@ -188,77 +168,9 @@
 {% endif %}
 {% endblock %}
 
+
 {% block scripts %}
-{% if summary.results %}
-<script>
-  const PATIENT_ID = {{ patient.patient_id }};
-  const lines = document.querySelectorAll("tr.line");
-  let selectedCode;
-
-  // ---- curve: a click on a line of the table loads the values of this analysis from the API ----
-  async function showAnalysis(code) {
-    selectedCode = code;
-    lines.forEach(line => line.classList.toggle("chosen", line.dataset.code === code));
-    const url = "/api/patients/" + PATIENT_ID + "/analyses/" + encodeURIComponent(code);
-    try {
-      const data = await getJSON(url);
-      if (selectedCode !== code) return;
-      document.getElementById("curve-name").textContent = data.analysis.name;
-      document.getElementById("curve-unit").textContent = data.analysis.unit;
-      drawCurve("chart-curve", data.values, data.analysis.unit);
-
-      // values like "<3" are not numbers and cannot be drawn: name them under the chart
-      const notDrawn = data.values.filter(value => value.number === null || !value.time);
-      const note = document.getElementById("curve-note");
-      note.hidden = notDrawn.length === 0;
-      note.textContent = "Not drawn: " + notDrawn.map(value => value.value + " (" + swissDate(value.time) + ")").join(", ");
-
-      // links under the chart
-      document.getElementById("curve-analysis").href = "/analysis/" + encodeURIComponent(code);
-      document.getElementById("curve-json").href = url;
-      const loinc = document.getElementById("curve-loinc");
-      loinc.hidden = !data.analysis.loinc_num;
-      loinc.textContent = "LOINC " + data.analysis.loinc_num;
-      loinc.href = "https://loinc.org/" + data.analysis.loinc_num;
-    } catch (error) {
-      if (selectedCode === code) showMessage("chart-curve", "The curve could not be loaded: " + error.message);
-    }
-  }
-
-  lines.forEach(line => line.addEventListener("click", () => showAnalysis(line.dataset.code)));
-
-  // at the start the analysis with the most values is shown
-  let start = lines[0];
-  lines.forEach(line => { if (Number(line.dataset.count) > Number(start.dataset.count)) start = line; });
-  showAnalysis(start.dataset.code);
-
-  // ---- pie chart: all results of the patient ----
-  getJSON("/api/patients/" + PATIENT_ID)
-    .then(data => drawFlagPie("chart-flags", data.flags))
-    .catch(error => showMessage("chart-flags", "The chart could not be loaded: " + error.message));
-
-  // ---- filter of the table: laboratory section and "outside range only" ----
-  const section = document.getElementById("section");
-  const onlyOutside = document.getElementById("only-outside");
-
-  function filterLines() {
-    let visible = 0;
-    document.querySelectorAll("table.cumulative tbody").forEach(group => {
-      let visibleInGroup = 0;
-      group.querySelectorAll("tr.line").forEach(line => {
-        const show = (section.value === "" || group.dataset.section === section.value)
-                  && (!onlyOutside.checked || line.dataset.outside === "1");
-        line.hidden = !show;
-        if (show) visibleInGroup += 1;
-      });
-      group.hidden = visibleInGroup === 0;          // a section without lines is hidden with its title
-      visible += visibleInGroup;
-    });
-    document.getElementById("no-lines").hidden = visible > 0;
-  }
-
-  section.addEventListener("change", filterLines);
-  onlyOutside.addEventListener("change", filterLines);
-</script>
+{% if summary.results and not order_view %}
+<script src="{{ url_for('static', filename='patient.js') }}"></script>
 {% endif %}
 {% endblock %}

@@ -46,8 +46,8 @@
       technician, analysis, diagnosis, department or LOINC number), then the name. A click on a suggestion
       opens its page. With the Go button you get the result page: it shows first what was found and then
       the table with the results.
-      Tick <em>outside range only</em> to keep only the results above or below the reference range.
-      The hits are shown 25 per page, with five charts above the table. From a hit you get to the diagnosis,
+      Open <em>Search filters</em> to set a date range or select <em>Outside range only</em>.
+      The table shows 25 hits per page. <em>View statistics</em> takes you to the five charts. From a hit you get to the diagnosis,
       to the report of the patient, and from there to the details of an analysis.
     </p>
   </div>
@@ -73,8 +73,9 @@
       is a link that opens the entry in the original database in a new tab.
     </p>
     <p class="prose">
-      The report of a patient is a cumulative report, like in a hospital information system: one line per
-      analysis and one column per lab order. A click on an analysis draws the curve of its values.
+      In <em>Cumulative results</em>, each row is an analysis and each column is an order, newest first.
+      Select an analysis to see its trend and recent measurements. Select an order date to see its specimen,
+      validation time and technician in the order history.
     </p>
 
     <h3 class="mt-4">Units</h3>
@@ -109,7 +110,7 @@
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('search', term='glucose', start='2026-10-01', end='2026-10-31') }}">/search/glucose?start=2026-10-01&amp;end=2026-10-31</a><span>Only the hits of a period</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('search', doctor=3) }}">/search?doctor=3</a><span>Results of the tests that one doctor ordered</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('search', technician=2) }}">/search?technician=2</a><span>Results that one technician validated</span></div>
-    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('search', page=2) }}">/search?page=2</a><span>Second page of all results</span></div>
+    <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('search', term='glucose', field='analysis', page=2) }}">/search/glucose?field=analysis&amp;page=2</a><span>Second page of glucose results</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('staff') }}">/staff</a><span>Doctors and technicians with their numbers</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('diagnosis', code='E11') }}">/diagnosis/E11</a><span>One diagnosis with its patients</span></div>
     <div class="endpoint"><span class="verb">GET</span><a href="{{ url_for('patient', patient_id=9) }}">/patient/9</a><span>Cumulative laboratory report of one patient</span></div>

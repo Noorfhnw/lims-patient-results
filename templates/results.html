@@ -32,7 +32,7 @@
       <thead><tr><th>Type</th><th>Name</th></tr></thead>
       <tbody>
         {% for match in matches %}
-          <tr><td>{{ match.type }}</td><td><a href="{{ match.url }}">{{ match.text }}</a></td></tr>
+          <tr><td>{{ match.type }}</td><td><a href="{{ match.url }}">{{ match.text }}</a>{% if match.type == "Patient" %} <span class="record-id">PID {{ match.id }}</span>{% endif %}</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -53,42 +53,10 @@
   </div>
 {% else %}
 
-<!-- charts -->
-<section class="block">
-  <div class="block-head">
-    <h2>Statistics</h2>
-  </div>
-  <div>
-    {{ parts.key() }}
-    <div class="row g-4">
-      <div class="col-lg-4">
-        <h3>Reference range</h3>
-        <div id="chart-flags" class="chart"></div>
-      </div>
-      <div class="col-lg-8">
-        <h3>Hits per analysis</h3>
-        <div id="chart-analyses" class="chart"></div>
-      </div>
-      <div class="col-lg-8">
-        <h3>Hits per diagnosis</h3>
-        <div id="chart-diagnoses" class="chart"></div>
-      </div>
-      <div class="col-lg-4">
-        <h3>Patients by age and sex</h3>
-        <div id="chart-ages" class="chart"></div>
-      </div>
-      <div class="col-12">
-        <h3>Hits per week</h3>
-        <div id="chart-weeks" class="chart"></div>
-      </div>
-    </div>
-  </div>
-</section>
-
 <!-- result table -->
 <section class="block">
   <div class="block-head">
-    <h2>Search hits</h2>
+    <h2>Search hits</h2><a href="#result-statistics">View statistics</a>
   </div>
   <div>
     <p class="muted">Hits {{ first_row }} to {{ first_row + rows|length - 1 }} of {{ summary.results }}, newest first.</p>
@@ -103,7 +71,7 @@
           {% for r in rows %}
             <tr>
               <td class="mono nowrap">{{ r.measurement_time|day }}</td>
-              <td><a href="{{ url_for('patient', patient_id=r.patient_id) }}">{{ r.patient }}</a></td>
+              <td><a href="{{ url_for('patient', patient_id=r.patient_id, analysis=r.analysis_code) }}">{{ r.patient }}</a></td>
               <td><a href="{{ url_for('analysis', code=r.analysis_code) }}">{{ r.analysis_name }}</a></td>
               <td class="num"><span class="value">{{ r.final_value }}</span> <span class="unit">{{ r.unit }}</span></td>
               <td>{{ parts.flag(r.flag) }}</td>
@@ -148,6 +116,38 @@
     </p>
   </div>
 </section>
+<!-- charts -->
+<section class="block" id="result-statistics">
+  <div class="block-head">
+    <h2>Statistics</h2>
+  </div>
+  <div>
+    {{ parts.key() }}
+    <div class="row g-4">
+      <div class="col-lg-4">
+        <h3>Reference range</h3>
+        <div id="chart-flags" class="chart"></div>
+      </div>
+      <div class="col-lg-8">
+        <h3>Hits per analysis</h3>
+        <div id="chart-analyses" class="chart"></div>
+      </div>
+      <div class="col-lg-8">
+        <h3>Hits per diagnosis</h3>
+        <div id="chart-diagnoses" class="chart"></div>
+      </div>
+      <div class="col-lg-4">
+        <h3>Patients by age and sex</h3>
+        <div id="chart-ages" class="chart"></div>
+      </div>
+      <div class="col-12">
+        <h3>Hits per week</h3>
+        <div id="chart-weeks" class="chart"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
 {% endif %}
 {% endblock %}
 
