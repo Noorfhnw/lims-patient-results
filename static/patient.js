@@ -14,6 +14,14 @@ function updateFlag(element, flag) {
   element.className = "flag " + (flagLabels[flag] ? "flag-" + flag : "");
 }
 
+// difference to the measurement before: "+12", "-3.5" or "0". Empty for the first one and for values like "<3"
+function changeText(point, before) {
+  if (!before || point.number === null || before.number === null) return "";
+  const decimals = (String(point.value).split(".")[1] || "").length;  // as many decimals as the value
+  const difference = point.number - before.number;
+  return (difference > 0 ? "+" : "") + difference.toFixed(decimals);
+}
+
 async function selectAnalysis(line, remember = false) {
   const version = ++selectionVersion;
   selectedLine = line;
@@ -45,12 +53,17 @@ async function selectAnalysis(line, remember = false) {
     updateFlag(document.getElementById("curve-flag"), latest.flag);
     const body = document.getElementById("trend-rows");
     body.replaceChildren();
-    data.values.slice(-4).reverse().forEach(point => {
+    // every measurement together with the one before it
+    const pairs = data.values.map((point, index) => ({ point, before: data.values[index - 1] }));
+    pairs.slice(-4).reverse().forEach(({ point, before }) => {
       const row = body.insertRow();
       row.insertCell().textContent = swissDate(point.time);
       const value = row.insertCell();
       value.className = "num";
       value.textContent = point.value ?? "-";
+      const change = row.insertCell();
+      change.className = "num";
+      change.textContent = changeText(point, before);
       updateFlag(row.insertCell(), point.flag);
     });
     const skipped = data.values.filter(point => point.number === null || !point.time);
