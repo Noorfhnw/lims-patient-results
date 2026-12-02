@@ -8,3 +8,4 @@ backup_before_units.sql
 .Rhistory
 backup_before_more_tests.sql
 backup_before_blood_count.sql
+backup_before_inpatients.sql

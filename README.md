@@ -185,7 +185,9 @@ curl http://127.0.0.1:5002/api/patients/30/analyses/PLT
 | 12 more analyses (lipids, liver, kidney, iron store, thyroid, heart) | 12 analyses, 12 LOINC codes from the LOINC web API, 358 results | `add_data.py` |
 | `diagnoses`, `order_diagnoses` | 14 diagnoses, one per order | `add_data.py` |
 | red blood count (erythrocytes, hematocrit, MCV, MCH, MCHC) | 5 analyses, 5 LOINC codes, 300 results calculated from the hemoglobin of the same order | `add_data.py` |
-| `units` | 16 units with UCUM code, `analyses.unit_id` points to them | `add_data.py` |
+| eGFR (kidney function) | 1 analysis with LOINC code, calculated from every creatinine result with the formula CKD-EPI 2021 (creatinine, age, sex) | `add_data.py` |
+| 8 inpatients | 8 patients, 112 lab orders (one every morning and every evening for one week), 689 results that go slowly back to normal | `add_data.py` |
+| `units` | 17 units with UCUM code, `analyses.unit_id` points to them | `add_data.py` |
 | more patients with orders and results | 40 patients, 163 orders, 574 results | `add_data.py` |
 
 With `add_data.py` I gave every lab order a diagnosis (ICD-10) and added patients whose values fit their diagnosis:

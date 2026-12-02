@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Adds test data to my LIMS database so that the website has more to show:
-# diagnoses, more patients with lab orders, units, more analyses and the red blood count.
+# diagnoses, more patients with lab orders, units, more analyses, red blood count, eGFR
+# and inpatients.
 #
 # python3 add_data.py       connects as MySQL root, like app.py --setup
 # python3 app.py --setup    afterwards, so that the web user can read the new tables
@@ -42,6 +43,8 @@ ANALYSES = {
     # the red blood count of step 6
     "ERY":   (4.0, 5.8, 2, [4, 5]),   "HCT":   (36, 50, 1, [4, 5]),    "MCV":  (80, 98, 0, [4, 5]),
     "MCH":   (27, 33, 1, [4, 5]),     "MCHC":  (320, 360, 0, [4, 5]),
+    # step 7: eGFR below 60 = reduced kidney function, no upper limit
+    "EGFR":  (60, 999, 0, [1, 2]),
 }
 
 # one entry per diagnosis
@@ -114,6 +117,8 @@ UNITS = [
     ("10^12/L",  "trillion cells per litre",                        "10*12/L",   "number concentration"),
     ("fL",       "femtolitre",                                      "fL",        "volume"),
     ("pg",       "picogram",                                        "pg",        "mass"),
+    ("mL/min/1.73m²", "millilitre per minute per 1.73 square metre of body surface", "mL/min/{1.73_m2}",
+     "volume rate per area"),
 ]
 
 # step 5, new analyses: code, name, unit, material, LOINC number
@@ -140,6 +145,12 @@ BLOOD_COUNT = [
     ("MCH",  "Mean corpuscular hemoglobin",               "pg",      "EDTA blood", "785-6"),
     ("MCHC", "Mean corpuscular hemoglobin concentration", "g/L",     "EDTA blood", "786-4"),
 ]
+
+# step 7: the eGFR is calculated from the creatinine
+EGFR = ("EGFR", "eGFR (CKD-EPI 2021)", "mL/min/1.73m²", "Serum", "98979-8")
+
+# step 8, diagnoses of the inpatients (one patient each), tests twice a day for one week
+INPATIENTS = ["A41", "J18", "I21", "N18", "E11", "I26", "K76", "E87"]
 
 # which of the new analyses are ordered for which diagnosis
 EXTRA_TESTS = {
@@ -200,7 +211,7 @@ def normal_value(code):
     return random.uniform(low + 0.2 * (high - low), high - 0.2 * (high - low))
 
 
-def next_value(code, limits, previous, course):
+def next_value(code, limits, previous, course, step=None):
     # the value of an analysis at the next order of the same patient
     if limits is None:  # normal for this diagnosis
         return normal_value(code)
@@ -209,7 +220,8 @@ def next_value(code, limits, previous, course):
     if course == "stable":  # chronic: stays abnormal
         return min(max(previous * random.uniform(0.9, 1.12), limits[0]), limits[1])
     target = normal_value(code)  # better: a part of the way back to normal
-    return previous + (target - previous) * random.uniform(0.3, 0.6)
+    slowest, fastest = step or (0.3, 0.6)
+    return previous + (target - previous) * random.uniform(slowest, fastest)
 
 
 def as_text(code, value):
@@ -369,7 +381,7 @@ def add_order(cursor, patient_id, diagnosis, time, first_order, previous, lookup
 
 
 def add_result(cursor, order_id, order_time, code, limits, course, previous, first_order, samples, lookup,
-               barcodes, value=None):
+               barcodes, value=None, step=None):
     # one analysis of an order: order item, sample, measurement, result and transmissions
     analysis_id, material = lookup["analyses"][code]
     item_id = insert(cursor, "order_items", {"order_id": order_id, "analysis_id": analysis_id,
@@ -386,7 +398,7 @@ def add_result(cursor, order_id, order_time, code, limits, course, previous, fir
     sample_id, received = samples[material]
 
     if value is None:
-        value = next_value(code, limits, previous.get(code), course)
+        value = next_value(code, limits, previous.get(code), course, step)
     previous[code] = value
     text = as_text(code, value)
     measured = minutes(received, 20, 150)
@@ -544,6 +556,16 @@ def add_more_analyses(cursor):
 
 # ---------- step 6: red blood count ----------
 
+def blood_count(hb, cell_volume, concentration):
+    # the five values of the red blood count, calculated from the hemoglobin (g/L)
+    mcv = cell_volume + random.uniform(-1, 1)  # fL
+    mchc = concentration + random.uniform(-4, 4)  # g/L
+    hematocrit = hb / mchc * 100  # %
+    erythrocytes = hematocrit * 10 / mcv  # 10^12/L
+    mch = hb / erythrocytes  # pg
+    return {"ERY": erythrocytes, "HCT": hematocrit, "MCV": mcv, "MCH": mch, "MCHC": mchc}
+
+
 def add_blood_count(cursor):
     # red blood count for every hemoglobin result of step 3
     random.seed(2028)  # own seed
@@ -577,19 +599,122 @@ def add_blood_count(cursor):
         elif icd10_code == "D50":  # with iron therapy the cells get bigger again
             cell_volume += random.uniform(3, 6)
             concentration += random.uniform(5, 10)
-        hb = float(hemoglobin)  # g/L
-        mcv = cell_volume + random.uniform(-1, 1)  # fL
-        mchc = concentration + random.uniform(-4, 4)  # g/L
-        hematocrit = hb / mchc * 100  # %
-        erythrocytes = hematocrit * 10 / mcv  # 10^12/L
-        mch = hb / erythrocytes  # pg
-        values = {"ERY": erythrocytes, "HCT": hematocrit, "MCV": mcv, "MCH": mch, "MCHC": mchc}
+        values = blood_count(float(hemoglobin), cell_volume, concentration)
         samples = {"EDTA blood": (sample_id, received)}  # the tube of the hemoglobin
         for code, value in values.items():
             add_result(cursor, order_id, order_time, code, None, None, previous, first_order, samples, lookup,
                        barcodes, value=value)
             results += 1
     return len(BLOOD_COUNT), results
+
+
+# ---------- step 7: eGFR ----------
+
+def egfr(creatinine, age, sex):
+    # kidney function with the formula CKD-EPI 2021
+    if sex == "female":
+        kappa, alpha, factor = 0.7, -0.241, 1.012
+    else:
+        kappa, alpha, factor = 0.9, -0.302, 1.0
+    ratio = creatinine / 88.4 / kappa  # 88.4: µmol/L -> mg/dL
+    return 142 * min(ratio, 1) ** alpha * max(ratio, 1) ** -1.2 * 0.9938 ** age * factor
+
+
+def age_at(born, day):
+    # age in full years at this day
+    years = day.year - born.year
+    if (day.month, day.day) < (born.month, born.day):
+        years -= 1
+    return years
+
+
+def add_egfr(cursor):
+    # new analysis eGFR, one result for every creatinine result of step 3
+    random.seed(2029)  # own seed
+    add_analysis(cursor, *EGFR)
+    lookup = read_lookup(cursor)
+    barcodes = read_barcodes(cursor)
+    cursor.execute("""
+        SELECT o.order_id, o.patient_id, o.order_time, p.date_of_birth, p.sex, r.final_value,
+               s.sample_id, s.received_time
+        FROM results r
+        JOIN measurements m ON m.measurement_id = r.measurement_id
+        JOIN samples s      ON s.sample_id      = m.sample_id
+        JOIN order_items oi ON oi.order_item_id = m.order_item_id
+        JOIN analyses a     ON a.analysis_id    = oi.analysis_id
+        JOIN lab_orders o   ON o.order_id       = oi.order_id
+        JOIN patients p     ON p.patient_id     = o.patient_id
+        WHERE a.analysis_code = 'CREA' AND r.validation_status = 'Validated' AND o.order_id > %s
+              AND p.sex IS NOT NULL
+        ORDER BY o.patient_id, o.order_time, o.order_id""", (LAST_OLD_ORDER,))
+    results = 0
+    last_patient = None
+    for order_id, patient_id, order_time, born, sex, creatinine, sample_id, received in cursor.fetchall():
+        first_order = patient_id != last_patient
+        last_patient = patient_id
+        value = egfr(float(creatinine), age_at(born, order_time), sex)
+        add_result(cursor, order_id, order_time, "EGFR", None, None, {}, first_order,
+                   {"Serum": (sample_id, received)}, lookup, barcodes, value=value)
+        results += 1
+    return results
+
+
+# ---------- step 8: inpatients ----------
+
+def add_inpatients(cursor):
+    # eight patients who stay one week in the hospital
+    random.seed(2030)  # own seed
+    lookup = read_lookup(cursor)
+    barcodes = read_barcodes(cursor)
+    cursor.execute("SELECT first_name, last_name FROM patients")
+    used_names = set(cursor.fetchall())
+    by_code = {diagnosis["code"]: diagnosis for diagnosis in DIAGNOSES}
+
+    orders = results = 0
+    for code in INPATIENTS:
+        diagnosis = by_code[code]
+        tests = dict(diagnosis["tests"])
+        tests.update(EXTRA_TESTS.get(code, {}))  # all analyses of the diagnosis
+        patient_id = new_patient(cursor, diagnosis, used_names)
+        cursor.execute("SELECT date_of_birth, sex FROM patients WHERE patient_id = %s", (patient_id,))
+        born, sex = cursor.fetchone()
+        if code == "D50":
+            cell_volume, concentration = random.uniform(66, 78), random.uniform(292, 318)
+        else:
+            cell_volume, concentration = random.uniform(84, 95), random.uniform(325, 350)
+
+        admission = datetime(2026, 11, 2) + timedelta(days=random.randint(0, 18))
+        previous = {}  # last value of every analysis of this patient
+        for day in range(7):
+            for hour in (6, 17):  # morning and evening
+                time = admission + timedelta(days=day, hours=hour, minutes=random.randint(0, 59))
+                first_order = day == 0 and hour == 6
+                order_id = insert(cursor, "lab_orders", {
+                    "patient_id": patient_id, "doctor_id": random.choice(lookup["doctors"][diagnosis["department"]]),
+                    "order_time": time, "priority": "Urgent" if first_order else "Routine", "status": "Completed"})
+                insert(cursor, "order_diagnoses", {"order_id": order_id, "icd10_code": code})
+                orders += 1
+
+                samples = {}
+                # the important analyses always, the normal ones only sometimes
+                for analysis, limits in tests.items():
+                    if limits is None and not first_order and random.random() > 0.3:
+                        continue
+                    add_result(cursor, order_id, time, analysis, limits, diagnosis["course"], previous,
+                               first_order, samples, lookup, barcodes, step=(0.12, 0.3))
+                    results += 1
+                    if analysis == "CREA":  # eGFR comes with the creatinine
+                        value = egfr(float(as_text("CREA", previous["CREA"])), age_at(born, time), sex)
+                        add_result(cursor, order_id, time, "EGFR", None, None, {}, first_order, samples,
+                                   lookup, barcodes, value=value)
+                        results += 1
+                    if analysis == "HGB":  # red blood count comes with the hemoglobin
+                        hb = float(as_text("HGB", previous["HGB"]))
+                        for count_code, value in blood_count(hb, cell_volume, concentration).items():
+                            add_result(cursor, order_id, time, count_code, None, None, {}, first_order,
+                                       samples, lookup, barcodes, value=value)
+                            results += 1
+    return len(INPATIENTS), orders, results
 
 
 def is_empty(cursor, table):
@@ -622,6 +747,19 @@ def main():
             print(f"ADDED: {analyses} analyses of the red blood count, {results} validated results for them")
         else:
             print("The red blood count is already in the database.")
+        cursor.execute("SELECT COUNT(*) FROM analyses WHERE analysis_code = %s", (EGFR[0],))
+        if cursor.fetchone()[0] == 0:
+            print(f"ADDED: the analysis eGFR, {add_egfr(cursor)} validated results calculated from the creatinine")
+        else:
+            print("The eGFR is already in the database.")
+        # the inpatients are already there if there are more patients than after step 3
+        cursor.execute("SELECT COUNT(*) FROM patients")
+        if cursor.fetchone()[0] <= 24 + sum(diagnosis["patients"] for diagnosis in DIAGNOSES):
+            patients, orders, results = add_inpatients(cursor)
+            print(f"ADDED: {patients} inpatients, {orders} lab orders (two a day for one week), "
+                  f"{results} validated results")
+        else:
+            print("The inpatients are already in the database.")
         connection.commit()  # everything or nothing
     except Exception:
         connection.rollback()
