@@ -37,7 +37,7 @@ SHOW_TRACE = True  # show the box "Behind this page" with the SQL queries
 # for the contact page
 AUTHOR = "Noor Vinnai"
 CONTACT_EMAIL = ""
-GITHUB_URL = ""
+GITHUB_URL = "https://github.com/Noorfhnw/lims-patient-results"
 
 app = Flask(__name__)
 
