@@ -29,18 +29,11 @@
 </section>
 {% endif %}
 
-<section class="metric-strip" aria-label="Database totals">
-  {% for label, value in [("Patients", stats.patients), ("Lab orders", stats.orders),
-                          ("Validated results", stats.validated_results), ("Analyses", stats.analyses)] %}
-    <div><span>{{ label }}</span><strong>{{ "{:,}".format(value) }}</strong></div>
-  {% endfor %}
-</section>
-
-{# a visitor sees the statistics first, and then the login #}
+{# a visitor gets the login, the field remembers the last user name (cookie last_user) #}
 {% if not user %}
 <section class="lookup-panel" aria-labelledby="login-title">
   <h2 id="login-title">Log in to find patients and results</h2>
-  {{ parts.login_form(url_for('home')) }}
+  {{ parts.login_form(url_for('home'), None, request.cookies.get('last_user', '')) }}
 </section>
 {% endif %}
 

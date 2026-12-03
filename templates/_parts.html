@@ -64,10 +64,11 @@
 {% endmacro %}
 
 {# login form. next = the page that opens after the login #}
-{% macro login_form(next="", error=None) %}
+{% macro login_form(next="", error=None, username="") %}
   <form class="search" action="{{ url_for('login') }}" method="post">
     <input type="hidden" name="next" value="{{ next }}">
-    <input type="text" name="username" placeholder="User name" aria-label="User name" autocomplete="username" required>
+    <input type="text" name="username" value="{{ username }}" placeholder="User name" aria-label="User name"
+           autocomplete="username" required>
     <input type="password" name="password" placeholder="Password" aria-label="Password"
            autocomplete="current-password" required>
     <button type="submit">Log in</button>

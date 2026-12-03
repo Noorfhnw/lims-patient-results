@@ -12,6 +12,6 @@
 
 <section class="lookup-panel" aria-labelledby="login-title">
   <h2 id="login-title">Patients and results are shown after a login</h2>
-  {{ parts.login_form(next, error) }}
+  {{ parts.login_form(next, error, request.cookies.get('last_user', '')) }}
 </section>
 {% endblock %}

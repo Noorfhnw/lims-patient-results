@@ -729,7 +729,10 @@ def login():
         user = find_user(request.form.get("username", "").strip(), request.form.get("password", ""))
         if user:
             session["user"] = user
-            return redirect(target)
+            # remember the user name for 30 days so the field is filled next time (never the password)
+            response = redirect(target)
+            response.set_cookie("last_user", user["username"], max_age=30 * 24 * 3600, httponly=True, samesite="Lax")
+            return response
         error = "The user name or the password is not right."
     return render_template("login.html", next=target, error=error)
 
