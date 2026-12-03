@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Adds test data to my LIMS database so that the website has more to show:
-# diagnoses, more patients with lab orders, units, more analyses, red blood count, eGFR
-# and inpatients.
+# diagnoses, more patients with lab orders, units, more analyses, red blood count, eGFR,
+# inpatients and the accounts for the login.
 #
 # python3 add_data.py       connects as MySQL root, like app.py --setup
 # python3 app.py --setup    afterwards, so that the web user can read the new tables
@@ -10,12 +10,16 @@
 # The script can be started again, a step that is already done is skipped.
 # All patients are invented. random.seed gives the same data every time.
 
+import configparser
 import json
 import random
 import sys
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from werkzeug.security import generate_password_hash
 
 from app import admin_connection
 
@@ -149,6 +153,14 @@ BLOOD_COUNT = [
 # step 7: the eGFR is calculated from the creatinine
 EGFR = ("EGFR", "eGFR (CKD-EPI 2021)", "mL/min/1.73m²", "Serum", "98979-8")
 
+# step 9, accounts of the website: user name, full name, role
+# the passwords are not in git, they are in instance/demo_users.cnf
+APP_USERS = [
+    ("noor",     "Noor Vinnai",  "staff"),
+    ("abdullah", "Dr. Abdullah Kahraman", "admin"),  # my teacher
+]
+DEMO_PASSWORDS = Path(__file__).resolve().parent / "instance" / "demo_users.cnf"
+
 # step 8, diagnoses of the inpatients (one patient each), tests twice a day for one week
 INPATIENTS = ["A41", "J18", "I21", "N18", "E11", "I26", "K76", "E87"]
 
@@ -272,6 +284,16 @@ def create_tables(cursor):
             quantity   VARCHAR(50)  NOT NULL,
             PRIMARY KEY (unit_id),
             UNIQUE (symbol)
+        )""")
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS app_users (
+            user_id        INT          NOT NULL AUTO_INCREMENT,
+            username       VARCHAR(30)  NOT NULL,
+            full_name      VARCHAR(100) NOT NULL,
+            password_hash  VARCHAR(255) NOT NULL,
+            role           VARCHAR(20)  NOT NULL,
+            PRIMARY KEY (user_id),
+            UNIQUE (username)
         )""")
     # analyses gets a foreign key to units (only if the column is not there yet)
     cursor.execute("""SELECT COUNT(*) FROM information_schema.columns
@@ -717,6 +739,27 @@ def add_inpatients(cursor):
     return len(INPATIENTS), orders, results
 
 
+# ---------- step 9: accounts ----------
+
+def demo_password(username):
+    # the password of a demo account, from instance/demo_users.cnf (not in git). The file looks like this:
+    # [demo_users]
+    # noor = the password
+    config = configparser.ConfigParser(interpolation=None)
+    config.read(DEMO_PASSWORDS, encoding="utf-8")
+    if not config.has_option("demo_users", username):
+        sys.exit(f"No password for {username} in {DEMO_PASSWORDS}")
+    return config.get("demo_users", username)
+
+
+def add_app_users(cursor):
+    # the accounts for the login
+    for username, full_name, role in APP_USERS:
+        insert(cursor, "app_users", {"username": username, "full_name": full_name, "role": role,
+                                     "password_hash": generate_password_hash(demo_password(username))})
+    return len(APP_USERS)
+
+
 def is_empty(cursor, table):
     cursor.execute(f"SELECT COUNT(*) FROM {table}")
     return cursor.fetchone()[0] == 0
@@ -760,6 +803,10 @@ def main():
                   f"{results} validated results")
         else:
             print("The inpatients are already in the database.")
+        if is_empty(cursor, "app_users"):
+            print(f"ADDED: {add_app_users(cursor)} accounts for the login of the website")
+        else:
+            print("The accounts are already in the database.")
         connection.commit()  # everything or nothing
     except Exception:
         connection.rollback()

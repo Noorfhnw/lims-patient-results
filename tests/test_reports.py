@@ -9,6 +9,15 @@ from unittest.mock import patch
 import app as lims
 
 
+def client_as(role):
+    # a test client that is logged in with this role
+    client = lims.app.test_client()
+    if role:
+        with client.session_transaction() as session:
+            session["user"] = {"username": "test", "name": "Test user", "role": role}
+    return client
+
+
 class ReportLogicTests(unittest.TestCase):
     def test_failed_export_preserves_the_previous_dump(self):
         with TemporaryDirectory() as temp:
@@ -52,7 +61,7 @@ class ReportLogicTests(unittest.TestCase):
         self.assertEqual({"E11": 1, "Z00": 1}, {d["code"]: d["H"] for d in lims.per_diagnosis(rows)})
 
     def test_invalid_filters_return_errors_before_querying(self):
-        client = lims.app.test_client()
+        client = client_as("staff")
         for params in ("start=2026-02-30", "start=2026-10-05&end=2026-10-01", "doctor=abc"):
             response = client.get("/api/search?" + params)
             self.assertEqual(400, response.status_code)
@@ -63,7 +72,7 @@ class ReportLogicTests(unittest.TestCase):
 @unittest.skipUnless(lims.CREDENTIALS.is_file(), "set up the read-only MySQL login for integration checks")
 class DatabaseReportTests(unittest.TestCase):
     def setUp(self):
-        self.client = lims.app.test_client()
+        self.client = client_as("staff")
 
     def json(self, path):
         response = self.client.get(path)
@@ -133,6 +142,48 @@ class DatabaseReportTests(unittest.TestCase):
                 self.assertAlmostEqual(sum(seconds) / (60 * len(seconds)), technician["minutes"], delta=0.5)
             else:
                 self.assertIsNone(technician["minutes"])
+
+
+@unittest.skipUnless(lims.CREDENTIALS.is_file(), "set up the read-only MySQL login for integration checks")
+class LoginTests(unittest.TestCase):
+    def test_visitor_sees_the_statistics_but_no_patients(self):
+        visitor = client_as(None)
+        self.assertEqual(200, visitor.get("/").status_code)
+        self.assertEqual(200, visitor.get("/api/statistics").status_code)
+        self.assertEqual([], visitor.get("/api/search").get_json()["results"])
+        for path in ("/search/glucose", "/patient/9", "/diagnosis/E11", "/analysis/GLU", "/staff"):
+            response = visitor.get(path)
+            self.assertEqual(302, response.status_code, path)
+            self.assertIn("/login", response.headers["Location"])
+        for path in ("/api/search/glucose", "/api/patients", "/api/patients/9", "/api/suggest/gl"):
+            self.assertEqual(401, visitor.get(path).status_code, path)
+
+    def test_only_the_admin_sees_the_box_behind_the_page(self):
+        self.assertNotIn("Behind this page", client_as(None).get("/").get_data(as_text=True))
+        self.assertNotIn("Behind this page", client_as("staff").get("/patient/9").get_data(as_text=True))
+        self.assertIn("Behind this page", client_as("admin").get("/patient/9").get_data(as_text=True))
+
+    def test_wrong_password_does_not_log_in(self):
+        visitor = client_as(None)
+        response = visitor.post("/login", data={"username": "noor", "password": "not the password"})
+        self.assertEqual(200, response.status_code)
+        self.assertIn("not right", response.get_data(as_text=True))
+        self.assertEqual(302, visitor.get("/staff").status_code)
+
+    def test_the_login_of_the_seed_accounts_works(self):
+        import add_data
+        if not add_data.DEMO_PASSWORDS.is_file():
+            self.skipTest("the demo passwords are not in git (instance/demo_users.cnf)")
+        for username, full_name, role in add_data.APP_USERS:
+            password = add_data.demo_password(username)
+            visitor = client_as(None)
+            response = visitor.post("/login", data={"username": username, "password": password, "next": "/staff"})
+            self.assertEqual(302, response.status_code, username)
+            self.assertTrue(response.headers["Location"].endswith("/staff"))
+            self.assertEqual(200, visitor.get("/staff").status_code)
+            # the API accepts the same account with every request (curl -u name)
+            api = client_as(None).get("/api/patients/9", auth=(username, password))
+            self.assertEqual(200, api.status_code)
 
 
 if __name__ == "__main__":

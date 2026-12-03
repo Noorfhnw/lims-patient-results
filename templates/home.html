@@ -21,10 +21,13 @@
   {% endif %}
 </header>
 
+{# search only after a login #}
+{% if user %}
 <section class="lookup-panel" aria-labelledby="lookup-title">
   <h2 id="lookup-title">Find a patient or result</h2>
   {{ parts.search_form() }}
 </section>
+{% endif %}
 
 <section class="metric-strip" aria-label="Database totals">
   {% for label, value in [("Patients", stats.patients), ("Lab orders", stats.orders),
@@ -32,6 +35,14 @@
     <div><span>{{ label }}</span><strong>{{ "{:,}".format(value) }}</strong></div>
   {% endfor %}
 </section>
+
+{# a visitor sees the statistics first, and then the login #}
+{% if not user %}
+<section class="lookup-panel" aria-labelledby="login-title">
+  <h2 id="login-title">Log in to find patients and results</h2>
+  {{ parts.login_form(url_for('home')) }}
+</section>
+{% endif %}
 
 <nav class="view-tabs" aria-label="Workspace views">
   {% for key, text in [("diagnoses","Diagnosis index"), ("analyses","Analysis catalogue"), ("activity","Result statistics")] %}

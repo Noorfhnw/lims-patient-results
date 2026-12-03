@@ -24,6 +24,35 @@ every diagnosis to its entry in ICD-10.
 | Bonus 1 (+0.5): consecutive result pages and help/about/contact pages | Home -> diagnosis -> patient -> analysis. The "?" menu in the header and the footer of every page link to help, about and contact | `/diagnosis/<code>`, `/patient/<id>`, `/analysis/<code>`, `/help`, `/about`, `/contact` |
 | Bonus 2 (+0.5): RESTful API, result page callable directly via URL | Every result page has its own address, and every page has a JSON twin | `/search/glucose`, `/api/search/glucose` |
 
+## Login and roles
+
+| Who | Sees |
+|---|---|
+| Visitor without a login | The home page with the statistics (totals, diagnoses, analyses, weekly volume, charts), help, about, contact |
+| `staff` | Also the search, the results, the patients, the diagnoses, the analyses and the staff page |
+| `admin` | The same as `staff`, and the box "Behind this page" with the SQL queries of the backend and the API calls of the frontend |
+
+I keep the accounts in the table `app_users`. The database stores only the hash of a password
+(`werkzeug.security`), and Flask keeps the login in a signed cookie (`session`). The pages with patients
+have the decorator `@login_required` in `app.py`.
+
+| Account | Role | For |
+|---|---|---|
+| `noor` | `staff` | Staff of the laboratory |
+| `abdullah` | `admin` | My teacher |
+
+I did not put the two demo passwords into git. `add_data.py` reads them from the file `instance/demo_users.cnf`
+(section `[demo_users]`, one line `name = password` per account). I send them together with my hand-in.
+
+A program that calls the API sends the name of an account with every request, and curl asks for the password:
+
+```bash
+curl -u noor http://127.0.0.1:5002/api/patients/9
+```
+
+Without an account the API answers with status 401, except for the statistics
+(`/api/statistics`, `/api/search` without a search term, `/api/diagnoses`, `/api/units`).
+
 ## Learning goals of the lecture
 
 | Learning goal of the lecture | How my project shows it |
@@ -76,6 +105,7 @@ python3 -m unittest discover -s tests -v
 | `templates/_parts.html` | Frontend | Jinja macros used on several pages: search form, flag, LOINC link, ICD-10 link |
 | `templates/home.html` | Frontend | Home page |
 | `templates/results.html` | Frontend | Result page of the search |
+| `templates/login.html` | Frontend | The login page |
 | `templates/diagnosis.html` | Frontend | One diagnosis with its patients |
 | `templates/staff.html` | Frontend | Doctors (ordered tests) and technicians (validated results) |
 | `templates/patient.html` | Frontend | Cumulative report of one patient with the curve |
@@ -198,7 +228,8 @@ show a course. I invented all patients, they are test data.
 
 ![EER diagram of the LIMS database](DB_EER.png)
 
-The database has 19 tables. The path of a result goes from left to right: a doctor orders analyses for a
+The diagram shows the 19 tables of the laboratory data (the dump has one more, `app_users`, for the
+login of the website). The path of a result goes from left to right: a doctor orders analyses for a
 patient (`lab_orders`, `order_items`), the samples arrive in the laboratory (`samples`), an instrument measures
 them (`measurements`) and a technician validates the result (`results`). The red tables hold the reference data
 from LOINC, UniProt and ChEBI.
@@ -217,7 +248,7 @@ from LOINC, UniProt and ChEBI.
 | Risk | Protection |
 |---|---|
 | The web app could change or delete data | My web app connects as `report_user` with the role `report_reader`, which has only `SELECT` rights |
-| Names of doctors and technicians in the browser | The pages show who ordered and who validated, so `report_reader` can read `doctors` and `technicians`. This is test data. With real data these pages would need a login |
+| Names of doctors and technicians in the browser | The pages show who ordered and who validated, so `report_reader` can read `doctors` and `technicians`. They are only shown after a login |
 | SQL injection through the search field | The search term is passed as a parameter (`%s`) and never pasted into the SQL text |
 | Script injection through the search term or text from the database | Jinja escapes every value it prints |
 | Password in the code | `--setup` generates the password and stores it in `web_user.cnf`. I listed this file in `.gitignore` |
@@ -226,7 +257,7 @@ from LOINC, UniProt and ChEBI.
 
 - I use the Flask development server. For a real website I would put a web server like Apache or Nginx in front.
 - The full chart set and Bootstrap use an internet connection. With the chart library unavailable, the reference-range chart uses local bars. The tables and search suggestions work with just the local Flask server.
-- There is no login. This is fine on my own computer (`127.0.0.1`) with test data, but not for a public server.
+- The login protects the pages, but the connection is not encrypted (no HTTPS). This is fine on my own computer (`127.0.0.1`), but not for a public server.
 - The box "Behind this page" shows SQL statements. I added it for the demo. It is switched off with `SHOW_TRACE = False` in `app.py`.
 - The flag (normal, high, low) comes from the instrument. The database stores no reference ranges.
 - A validated result counts once in the overall total, including when its order has multiple diagnoses. Each linked diagnosis receives one count in its own group. Result and order objects expose every code in `diagnoses`. The older `icd10_code` and `diagnosis` fields give the first code in alphabetical order.

@@ -361,3 +361,12 @@ table.cumulative { width: 100%; border-collapse: separate; border-spacing: 0; fo
   .cumulative th[scope=row] { max-width: 130px; }
   .record-tabs .tab-utility { font-size: .7rem; }
 }
+
+/* login form (looks like the search form) */
+.search input[type=text], .search input[type=password] { flex: 1 1 160px; min-width: 0; height: 39px;
+                  border: 1px solid #aac0c2; border-radius: 4px; background: #fff; padding: 0 10px;
+                  font-size: .9rem; color: var(--text); }
+.search input[type=text]:focus, .search input[type=password]:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+.login-error    { color: #a71d2a; font-size: .9rem; margin: 8px 0 0; }
+.account        { color: #d6e7e8; font-size: .8rem; white-space: nowrap; }
+.account a      { color: #fff; margin-left: 6px; }

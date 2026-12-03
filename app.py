@@ -6,6 +6,7 @@
 # python3 app.py --dump     writes the database dump lims_dump.sql
 
 import configparser
+import functools
 import getpass
 import json
 import math
@@ -21,8 +22,9 @@ from decimal import Decimal
 from pathlib import Path
 
 import pymysql
-from flask import Flask, abort, g, jsonify, redirect, render_template, request, url_for
+from flask import Flask, abort, g, jsonify, redirect, render_template, request, session, url_for
 from flaskext.mysql import MySQL
+from werkzeug.security import check_password_hash
 
 FOLDER = Path(__file__).resolve().parent
 CREDENTIALS = FOLDER / "web_user.cnf"  # password of the web user, this file is not in git
@@ -32,7 +34,7 @@ WEB_ROLE = "report_reader"
 WEB_USER = "report_user"
 PORT = 5002  # 5000 is already used on my Mac
 PAGE_SIZE = 25  # hits per page
-SHOW_TRACE = True  # show the box "Behind this page" with the SQL queries
+SHOW_TRACE = True  # show the box "Behind this page" (only the admin sees it)
 
 # for the contact page
 AUTHOR = "Noor Vinnai"
@@ -47,7 +49,7 @@ app = Flask(__name__)
 READABLE_TABLES = ["patients", "lab_orders", "order_items", "samples", "measurements", "results", "instruments",
                    "analyses", "loinc_codes", "uniprot_proteins", "chebi_compounds",
                    "analysis_proteins", "analysis_compounds", "diagnoses", "order_diagnoses", "units",
-                   "doctors", "technicians"]
+                   "doctors", "technicians", "app_users"]
 
 
 def admin_connection():
@@ -82,7 +84,9 @@ def setup():
     file = os.open(CREDENTIALS, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(file, "w", encoding="utf-8") as f:
         f.write("# Login of the web user - keep private, do not hand in.\n"
-                f"[client]\nhost = localhost\nport = 3306\nuser = {WEB_USER}\npassword = {password}\n")
+                f"[client]\nhost = localhost\nport = 3306\nuser = {WEB_USER}\npassword = {password}\n"
+                "# Key that signs the cookie of the login.\n"
+                f"[flask]\nsecret_key = {secrets.token_hex(32)}\n")
     print(f"SETUP done: role {WEB_ROLE} (read only), user {WEB_USER}@localhost")
     print("Start the website with:  python3 app.py   (start it again if it is already running)")
 
@@ -110,6 +114,13 @@ def dump():
 
 # ---------- database connection ----------
 
+def read_secret_key():
+    # the key that signs the session cookie, from web_user.cnf
+    config = configparser.ConfigParser(interpolation=None)
+    config.read(CREDENTIALS, encoding="utf-8")
+    return config.get("flask", "secret_key", fallback=None) or secrets.token_hex(32)
+
+
 def read_login():
     # read user and password from web_user.cnf
     config = configparser.ConfigParser(interpolation=None)
@@ -118,14 +129,15 @@ def read_login():
 
 
 # Flask-MySQL opens one connection per request
-login = read_login()
-app.config["MYSQL_DATABASE_HOST"] = login.get("host", "localhost")
-app.config["MYSQL_DATABASE_PORT"] = int(login.get("port", 3306))
-app.config["MYSQL_DATABASE_USER"] = login.get("user")
-app.config["MYSQL_DATABASE_PASSWORD"] = login.get("password")
+web_login = read_login()
+app.config["MYSQL_DATABASE_HOST"] = web_login.get("host", "localhost")
+app.config["MYSQL_DATABASE_PORT"] = int(web_login.get("port", 3306))
+app.config["MYSQL_DATABASE_USER"] = web_login.get("user")
+app.config["MYSQL_DATABASE_PASSWORD"] = web_login.get("password")
 app.config["MYSQL_DATABASE_DB"] = DATABASE
 app.config["MYSQL_DATABASE_CHARSET"] = "utf8mb4"
 mysql = MySQL(app, cursorclass=pymysql.cursors.DictCursor)  # DictCursor gives every row as a dictionary
+app.secret_key = read_secret_key()  # needed for the session cookie of the login
 
 
 def query(sql, params=()):
@@ -155,13 +167,18 @@ def remember_query(sql, params, rows, seconds):
 
 @app.context_processor
 def trace_for_templates():
-    # every template gets the list of SQL statements
-    return {"show_trace": SHOW_TRACE, "sql_queries": lambda: g.get("queries", [])}
+    # every template gets the user and the list of SQL statements
+    user = current_user()
+    return {"user": user, "show_trace": SHOW_TRACE and user is not None and user["role"] == "admin",
+            "sql_queries": lambda: g.get("queries", [])}
 
 
 @app.after_request
 def add_sql_headers(response):
-    # tell the browser how many queries the page needed
+    # tell the browser how many queries the page needed (only for the admin)
+    user = current_user()
+    if user is None or user["role"] != "admin":
+        return response
     queries = g.get("queries", [])
     response.headers["X-SQL-Queries"] = str(len(queries))
     response.headers["X-SQL-Milliseconds"] = str(round(sum(q["ms"] for q in queries), 1))
@@ -665,6 +682,64 @@ def cumulative_report(patient):
     return columns, sections
 
 
+# ---------- login and roles ----------
+# visitor: home page, help, about and contact.  staff: also the patients and results.
+# admin: like staff, and the box "Behind this page". The accounts are in the table app_users
+
+def find_user(username, password):
+    # the account with this name if the password is right, else None
+    rows = query("SELECT username, full_name, role, password_hash FROM app_users WHERE username = %s", (username,))
+    if rows and check_password_hash(rows[0]["password_hash"], password):
+        return {"username": rows[0]["username"], "name": rows[0]["full_name"], "role": rows[0]["role"]}
+    return None
+
+
+def current_user():
+    # the user of this request, None for a visitor
+    if "user" in session:
+        return session["user"]
+    if "api_user" not in g:
+        sent = request.authorization
+        if sent and sent.type == "basic" and sent.username:
+            g.api_user = find_user(sent.username, sent.password or "")
+        else:
+            g.api_user = None
+    return g.api_user
+
+
+def login_required(view):
+    # decorator: pages with patients need a login (the API answers with error 401)
+    @functools.wraps(view)
+    def checked(*args, **kwargs):
+        if current_user() is None:
+            if request.path.startswith("/api/"):
+                abort(401, "Log in first, or send the name and the password of an account (curl -u name).")
+            return redirect(url_for("login", next=request.full_path.rstrip("?")))
+        return view(*args, **kwargs)
+    return checked
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    target = request.values.get("next", "")
+    if not target.startswith("/") or target.startswith("//"):  # only pages of this website
+        target = url_for("home")
+    error = None
+    if request.method == "POST":
+        user = find_user(request.form.get("username", "").strip(), request.form.get("password", ""))
+        if user:
+            session["user"] = user
+            return redirect(target)
+        error = "The user name or the password is not right."
+    return render_template("login.html", next=target, error=error)
+
+
+@app.route("/logout")
+def logout():
+    session.pop("user", None)
+    return redirect(url_for("home"))
+
+
 # ---------- pages ----------
 
 @app.route("/")
@@ -697,6 +772,7 @@ def home():
 
 @app.route("/search")
 @app.route("/search/<path:term>")
+@login_required
 def search(term=""):
     # result page, examples:  /search/glucose?flag=abnormal   /search?doctor=3   /search/glucose?page=2
     filters = read_filters()
@@ -781,12 +857,14 @@ def search_heading(term, filters):
 
 
 @app.route("/staff")
+@login_required
 def staff():
     # doctors and technicians
     return render_template("staff.html", doctors=all_doctors(), technicians=all_technicians())
 
 
 @app.route("/diagnosis/<code>")
+@login_required
 def diagnosis(code):
     # one diagnosis with its charts and patients
     entry = load_diagnosis(code)
@@ -794,6 +872,7 @@ def diagnosis(code):
 
 
 @app.route("/patient/<int:patient_id>")
+@login_required
 def patient(patient_id):
     # one patient: the cumulative lab report
     person = load_patient(patient_id)
@@ -809,6 +888,7 @@ def patient(patient_id):
 
 
 @app.route("/analysis/<code>")
+@login_required
 def analysis(code):
     # one analysis with the links to LOINC, UniProt and ChEBI
     entry = load_analysis(code)
@@ -877,25 +957,31 @@ def api_statistics():
 def api_search(term=""):
     # the search hits with their statistics
     filters = read_filters()
+    searched = bool(term or filters.keys() - {"field", "department"})
+    if searched and current_user() is None:      # the charts of the home page work without a login
+        abort(401, "Log in first, or send the name and the password of an account (curl -u name).")
     rows = find_results(term, filters)
     data = {"term": term, "filters": filters}
     data.update(chart_numbers(rows))
-    data["results"] = rows if (term or filters.keys() - {"field"}) else []
+    data["results"] = rows if (current_user() and (term or filters.keys() - {"field"})) else []
     return as_json(data)
 
 
 @app.route("/api/suggest/<path:term>")
+@login_required
 def api_suggest(term):
     # suggestions for the search field
     return as_json(find_matches(term.strip(), request.args.get("field")))
 
 
 @app.route("/api/doctors")
+@login_required
 def api_doctors():
     return as_json(all_doctors())
 
 
 @app.route("/api/technicians")
+@login_required
 def api_technicians():
     return as_json(all_technicians())
 
@@ -911,6 +997,7 @@ def api_diagnoses():
 
 
 @app.route("/api/diagnoses/<code>")
+@login_required
 def api_diagnosis(code):
     entry = load_diagnosis(code)
     entry.update(chart_numbers(entry["results"]))
@@ -918,11 +1005,13 @@ def api_diagnosis(code):
 
 
 @app.route("/api/patients")
+@login_required
 def api_patients():
     return as_json(all_patients())
 
 
 @app.route("/api/patients/<int:patient_id>")
+@login_required
 def api_patient(patient_id):
     person = load_patient(patient_id)
     person["flags"] = flag_counts(person["results"])
@@ -930,6 +1019,7 @@ def api_patient(patient_id):
 
 
 @app.route("/api/patients/<int:patient_id>/analyses/<code>")
+@login_required
 def api_patient_analysis(patient_id, code):
     # all values of one analysis of one patient, oldest first
     rows = report_rows(RESULTS + " AND p.patient_id = %s AND a.analysis_code = %s ORDER BY m.measurement_time, r.result_id",
@@ -944,6 +1034,7 @@ def api_patient_analysis(patient_id, code):
 
 
 @app.route("/api/analyses/<code>")
+@login_required
 def api_analysis(code):
     entry = load_analysis(code)
     entry["flags"] = flag_counts(entry["results"])
@@ -954,6 +1045,7 @@ def api_analysis(code):
 # ---------- errors ----------
 
 @app.errorhandler(400)
+@app.errorhandler(401)
 @app.errorhandler(404)
 @app.errorhandler(405)
 @app.errorhandler(500)

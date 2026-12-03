@@ -62,3 +62,15 @@
     </details>
   </form>
 {% endmacro %}
+
+{# login form. next = the page that opens after the login #}
+{% macro login_form(next="", error=None) %}
+  <form class="search" action="{{ url_for('login') }}" method="post">
+    <input type="hidden" name="next" value="{{ next }}">
+    <input type="text" name="username" placeholder="User name" aria-label="User name" autocomplete="username" required>
+    <input type="password" name="password" placeholder="Password" aria-label="Password"
+           autocomplete="current-password" required>
+    <button type="submit">Log in</button>
+  </form>
+  {% if error %}<p class="login-error" role="alert">{{ error }}</p>{% endif %}
+{% endmacro %}

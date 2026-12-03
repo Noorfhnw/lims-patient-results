@@ -16,12 +16,19 @@
   <div class="wrap">
     <a class="brand" href="{{ url_for('home') }}" aria-label="LIMS Laboratory home"><span class="lab-mark" aria-hidden="true"><i></i><i></i><i></i></span>LIMS <span class="brand-module">Laboratory</span></a>
     <nav aria-label="Workspace">
-      {% for endpoint, text in [("home", "Workspace"), ("search", "Result search"), ("staff", "Staff")] %}
+      {# pages with patients only after a login #}
+      {% for endpoint, text in [("home", "Workspace"), ("search", "Result search"), ("staff", "Staff")]
+         if endpoint == "home" or user %}
         <a href="{{ url_for(endpoint) }}" {% if request.endpoint == endpoint %}class="active" aria-current="page"{% endif %}>{{ text }}</a>
       {% endfor %}
     </nav>
     <div class="header-tools">
       <span class="dataset-label">Training database</span>
+      {% if user %}
+        <span class="account">{{ user.name }} ({{ user.role }}) <a href="{{ url_for('logout') }}">Log out</a></span>
+      {% else %}
+        <span class="account"><a href="{{ url_for('login') }}">Log in</a></span>
+      {% endif %}
       <details class="info-menu">
         <summary aria-label="Help and information">?</summary>
         <div>{% for endpoint, text in [("help_page","Help"), ("about","About"), ("contact","Contact")] %}
@@ -36,7 +43,7 @@
   {% block content %}{% endblock %}
 </main>
 
-{# box "Behind this page" with the SQL queries of the page #}
+{# box "Behind this page", only for the admin #}
 {% if show_trace %}
 <div class="wrap">
   <details class="trace">

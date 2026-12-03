@@ -9,3 +9,6 @@ backup_before_units.sql
 backup_before_more_tests.sql
 backup_before_blood_count.sql
 backup_before_inpatients.sql
+
+# demo passwords of the website accounts (read by add_data.py)
+instance/

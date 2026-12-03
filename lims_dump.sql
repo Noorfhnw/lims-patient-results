@@ -109,6 +109,34 @@ INSERT INTO `analysis_proteins` VALUES (13,'P00734'),(13,'P00742'),(7,'P01215'),
 UNLOCK TABLES;
 
 --
+-- Table structure for table `app_users`
+--
+
+DROP TABLE IF EXISTS `app_users`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `app_users` (
+  `user_id` int NOT NULL AUTO_INCREMENT,
+  `username` varchar(30) NOT NULL,
+  `full_name` varchar(100) NOT NULL,
+  `password_hash` varchar(255) NOT NULL,
+  `role` varchar(20) NOT NULL,
+  PRIMARY KEY (`user_id`),
+  UNIQUE KEY `username` (`username`)
+) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `app_users`
+--
+
+LOCK TABLES `app_users` WRITE;
+/*!40000 ALTER TABLE `app_users` DISABLE KEYS */;
+INSERT INTO `app_users` VALUES (1,'noor','Noor Vinnai','scrypt:32768:8:1$HmvsnlQ99Duf7HD4$f7b99d639c3774eda5b75bda56bb4986c64e7bb10cfb47a2cf7c9cb5bc43498c4e42bbba5aeea8344d5ca8b10df940013d11abfb2b931b7551b90ff9c5a0325f','staff'),(2,'abdullah','Dr. Abdullah Kahraman','scrypt:32768:8:1$zhbPGyYo5VbZVpzU$696db0ec5ae2b724695fd4b29810d213685eed9ddf245f973b01162d7301d49ba419cf94e54b80c0ecf2c5051c05f8c28762bb763ba69f8f3f3a6bfdef9078c0','admin');
+/*!40000 ALTER TABLE `app_users` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `chebi_compounds`
 --
 
@@ -594,4 +622,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-12-01  6:54:45
+-- Dump completed on 2026-12-01  7:07:54

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts %}
+{% block title %}Log in{% endblock %}
+
+{# login page #}
+
+{% block content %}
+<section class="page-head">
+  <div class="crumbs"><a href="{{ url_for('home') }}">Home</a> / Log in</div>
+  <h1>Log in</h1>
+</section>
+
+<section class="lookup-panel" aria-labelledby="login-title">
+  <h2 id="login-title">Patients and results are shown after a login</h2>
+  {{ parts.login_form(next, error) }}
+</section>
+{% endblock %}
