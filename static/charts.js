@@ -244,7 +244,7 @@ function drawAgeColumns(id, groups) {
 
 // one line of the tooltip of a point or column
 function tooltip(value, unit, withPatient) {
-  let text = withPatient ? value.patient + "\n" : "";
+  let text = withPatient && value.patient ? value.patient + "\n" : "";  // a visitor gets no names
   text += swissDate(value.time) + "\n" + value.value + " " + unit + " (" + (FLAG_TEXT[value.flag] || "no flag") + ")";
   if (value.technician) text += "\nvalidated by " + value.technician;
   if (value.comment) text += "\n" + value.comment;
@@ -267,7 +267,7 @@ function drawValueColumns(id, values, unit) {
     data.addColumn({ type: "string", role: "style" });
     data.addColumn({ type: "string", role: "tooltip" });
     points.forEach(point => data.addRow(
-      [point.patient + ", " + swissDate(point.time), point.number, FLAG_COLOUR[point.flag] || MUTED,
+      [(point.patient ? point.patient + ", " : "") + swissDate(point.time), point.number, FLAG_COLOUR[point.flag] || MUTED,
        tooltip(point, unit, true)]));
     const chart = new google.visualization.ColumnChart(element);
     chart.draw(data, {
@@ -280,7 +280,7 @@ function drawValueColumns(id, values, unit) {
     });
     google.visualization.events.addListener(chart, "select", () => {
       const picked = chart.getSelection()[0];
-      if (picked && picked.row !== null) window.location = "/patient/" + points[picked.row].patient_id;
+      if (picked && picked.row !== null && points[picked.row].patient_id) window.location = "/patient/" + points[picked.row].patient_id;
     });
   });
 }

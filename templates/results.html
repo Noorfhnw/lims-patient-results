@@ -6,7 +6,8 @@
 <section class="page-head">
   <div class="crumbs"><a href="{{ url_for('home') }}">Home</a> / Results</div>
   <h1>{{ heading }}</h1>
-  {{ parts.search_form(term, filters) }}
+  {# a visitor can search only in the fields without names #}
+  {{ parts.search_form(term, filters, None if user else public_fields) }}
   {% if summary.results %}
     <p>
       <strong>{{ summary.results }}</strong> {{ "result" if summary.results == 1 else "results" }}
@@ -43,7 +44,7 @@
 {% if not searched %}
   <div class="empty mt-3">
     Choose what you search for, type a term and press Go, or choose a period.
-    Results and patients are shown after a search. The <a href="{{ url_for('help_page') }}">help page</a> has examples.
+    {% if user %}Results and patients are shown after a search.{% else %}Without a login the search shows the statistics of the hits.{% endif %} The <a href="{{ url_for('help_page') }}">help page</a> has examples.
   </div>
 {% elif not summary.results %}
   <div class="empty mt-3">
@@ -53,6 +54,13 @@
   </div>
 {% else %}
 
+{% if not user %}
+<!-- visitor: only the statistics -->
+<div class="empty mt-3">
+  The charts below count all {{ summary.results }} hits. The single results with the names of the patients
+  are shown after a <a href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">login</a>.
+</div>
+{% else %}
 <!-- result table -->
 <section class="block">
   <div class="block-head">
@@ -116,6 +124,7 @@
     </p>
   </div>
 </section>
+{% endif %}
 <!-- charts -->
 <section class="block" id="result-statistics">
   <div class="block-head">

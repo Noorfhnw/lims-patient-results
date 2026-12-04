@@ -28,13 +28,14 @@ every diagnosis to its entry in ICD-10.
 
 | Who | Sees |
 |---|---|
-| Visitor without a login | The home page with the statistics (totals, diagnoses, analyses, weekly volume, charts), help, about, contact |
-| `staff` | Also the search, the results, the patients, the diagnoses, the analyses and the staff page |
+| Visitor without a login | Statistics only, never a name: the home page, the search in the fields without persons (analysis, diagnosis, department, LOINC number, period) with its five charts, the numbers and charts of a diagnosis and of an analysis, help, about, contact |
+| `staff` | Also the names: the single results, the patients of a diagnosis, the patient records, the search for a patient, a doctor or a technician, and the staff page |
 | `admin` | The same as `staff`, and the box "Behind this page" with the SQL queries of the backend and the API calls of the frontend |
 
 I keep the accounts in the table `app_users`. The database stores only the hash of a password
-(`werkzeug.security`), and Flask keeps the login in a signed cookie (`session`). The pages with patients
-have the decorator `@login_required` in `app.py`.
+(`werkzeug.security`), and Flask keeps the login in a signed cookie (`session`). In `app.py` I gave the pages that
+are only for users the decorator `@login_required`, and the pages that are open as statistics ask
+`names_allowed()` before they show a name.
 
 | Account | Role | For |
 |---|---|---|
@@ -50,8 +51,9 @@ A program that calls the API sends the name of an account with every request, an
 curl -u noor http://127.0.0.1:5002/api/patients/9
 ```
 
-Without an account the API answers with status 401, except for the statistics
-(`/api/statistics`, `/api/search` without a search term, `/api/diagnoses`, `/api/units`).
+Without an account the API gives the same statistics as the pages: the numbers of the charts, but no
+names and no single results. Addresses that return persons (`/api/patients/...`, `/api/doctors`,
+`/api/technicians`, a search for a patient) answer with status 401.
 
 ## Learning goals of the lecture
 

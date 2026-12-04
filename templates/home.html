@@ -86,14 +86,14 @@
         {% if view == "diagnoses" %}
           <thead><tr><th>ICD-10</th><th>Diagnosis</th><th class="num">Patients</th><th class="num">Results</th><th class="num">Outside range</th></tr></thead>
           <tbody>{% for d in diagnoses %}<tr>
-            <td><a class="code-chip" href="{{ url_for('diagnosis', code=d.icd10_code) }}">{{ d.icd10_code }}</a></td>
+            <td><a href="{{ url_for('diagnosis', code=d.icd10_code) }}">{{ d.icd10_code }}</a></td>
             <td><a href="{{ url_for('diagnosis', code=d.icd10_code) }}">{{ d.diagnosis_name }}</a></td>
             <td class="num">{{ d.patients }}</td><td class="num">{{ d.results }}</td><td class="num">{{ d.outside or 0 }}</td>
           </tr>{% else %}<tr><td colspan="5">No diagnoses recorded.</td></tr>{% endfor %}</tbody>
         {% else %}
           <thead><tr><th>Code</th><th>Analysis</th><th>Specimen</th><th>Unit</th></tr></thead>
           <tbody>{% for a in analyses %}<tr>
-            <td><a class="code-chip" href="{{ url_for('analysis', code=a.code) }}">{{ a.code }}</a></td>
+            <td><a href="{{ url_for('analysis', code=a.code) }}">{{ a.code }}</a></td>
             <td><a href="{{ url_for('analysis', code=a.code) }}">{{ a.name }}</a></td>
             <td>{{ a.sample_type or "-" }}</td><td>{{ a.unit or "-" }}</td>
           </tr>{% else %}<tr><td colspan="4">No analyses recorded.</td></tr>{% endfor %}</tbody>

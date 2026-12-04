@@ -16,7 +16,7 @@
   </div>
   <div class="specimen-body">
     <div><div class="label-text">ICD-10 entry of the WHO</div><div class="v">{{ parts.icd(diagnosis.icd10_code) }}</div></div>
-    <div><div class="label-text">Patients</div><div class="v">{{ diagnosis.patients|length }}</div></div>
+    <div><div class="label-text">Patients</div><div class="v">{{ patient_count }}</div></div>
     <div><div class="label-text">Validated results</div><div class="v">{{ summary.results }}</div></div>
     <div><div class="label-text">Outside range</div><div class="v">{{ summary.outside }}{% if summary.results %} ({{ summary.outside_percent }} %){% endif %}</div></div>
   </div>
@@ -53,6 +53,12 @@
 </section>
 {% endif %}
 
+{% if not user %}
+<div class="empty mt-3">
+  The patients with this diagnosis are shown after a
+  <a href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">login</a>.
+</div>
+{% else %}
 <!-- patients -->
 <section class="block">
   <div class="block-head">
@@ -89,6 +95,7 @@
     </p>
   </div>
 </section>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}

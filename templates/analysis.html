@@ -76,8 +76,9 @@
   </div>
   <div>
     <div class="toolbar">
-      <label for="patient-filter">Patient</label>
-      <select id="patient-filter">
+      {# list of the patients only for users #}
+      <label for="patient-filter" {% if not user %}hidden{% endif %}>Patient</label>
+      <select id="patient-filter" {% if not user %}hidden{% endif %}>
         <option value="">All patients</option>
         {% for name, id in patients %}<option value="{{ id }}">{{ name }}</option>{% endfor %}
       </select>
@@ -98,14 +99,22 @@
         <div id="chart-values" class="chart"></div>
         <p id="values-note" class="note" hidden></p>
       </div>
+      {% if user %}
       <div class="col-12">
         <h3>Comparison of the patients over time</h3>
         <div id="chart-compare" class="chart"></div>
       </div>
+      {% endif %}
     </div>
   </div>
 </section>
 
+{% if not user %}
+<div class="empty mt-3">
+  The single results with the names of the patients are shown after a
+  <a href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">login</a>.
+</div>
+{% else %}
 <!-- results -->
 <section class="block">
   <div class="block-head">
@@ -138,6 +147,7 @@
     </p>
   </div>
 </section>
+{% endif %}
 {% else %}
   <div class="empty mt-4">No validated result is stored for this analysis.</div>
 {% endif %}
@@ -161,14 +171,14 @@
       && (periodEnd.value === "" || (value.time && value.time.slice(0, 10) <= periodEnd.value)));
     drawFlagPie("chart-flags", countFlags(shown));
     drawValueColumns("chart-values", shown, unit);
-    drawCompareLines("chart-compare", shown, unit);
+    if (document.getElementById("chart-compare")) drawCompareLines("chart-compare", shown, unit);
     document.getElementById("chart-count").textContent = shown.length;
 
     // values like "<3" cannot be drawn, name them under the chart
     const notDrawn = shown.filter(value => value.number === null);
     const note = document.getElementById("values-note");
     note.hidden = notDrawn.length === 0;
-    note.textContent = "Not drawn: " + notDrawn.map(value => value.value + " (" + value.patient + ")").join(", ");
+    note.textContent = "Not drawn: " + notDrawn.map(value => value.value + (value.patient ? " (" + value.patient + ")" : "")).join(", ");
   }
 
   patientFilter.addEventListener("change", showCharts);

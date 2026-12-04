@@ -16,9 +16,9 @@
   <div class="wrap">
     <a class="brand" href="{{ url_for('home') }}" aria-label="LIMS Laboratory home"><span class="lab-mark" aria-hidden="true"><i></i><i></i><i></i></span>LIMS <span class="brand-module">Laboratory</span></a>
     <nav aria-label="Workspace">
-      {# pages with patients only after a login #}
+      {# Staff only after a login #}
       {% for endpoint, text in [("home", "Workspace"), ("search", "Result search"), ("staff", "Staff")]
-         if endpoint == "home" or user %}
+         if endpoint != "staff" or user %}
         <a href="{{ url_for(endpoint) }}" {% if request.endpoint == endpoint %}class="active" aria-current="page"{% endif %}>{{ text }}</a>
       {% endfor %}
     </nav>

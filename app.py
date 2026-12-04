@@ -683,7 +683,7 @@ def cumulative_report(patient):
 
 
 # ---------- login and roles ----------
-# visitor: home page, help, about and contact.  staff: also the patients and results.
+# visitor: only statistics, no names.  staff: names, results and patient pages.
 # admin: like staff, and the box "Behind this page". The accounts are in the table app_users
 
 def find_user(username, password):
@@ -705,6 +705,23 @@ def current_user():
         else:
             g.api_user = None
     return g.api_user
+
+
+# search fields without names of persons, a visitor can use them
+PUBLIC_FIELDS = ("analysis", "diagnosis", "department", "loinc")
+app.jinja_env.globals["public_fields"] = PUBLIC_FIELDS
+
+
+def names_allowed():
+    # names and single results are only shown after a login
+    return current_user() is not None
+
+
+def search_is_public(term, filters):
+    # a visitor can only search in fields without names, and not for one doctor or technician
+    if "doctor" in filters or "technician" in filters:
+        return False
+    return not term or filters.get("field") in PUBLIC_FIELDS
 
 
 def login_required(view):
@@ -775,13 +792,16 @@ def home():
 
 @app.route("/search")
 @app.route("/search/<path:term>")
-@login_required
 def search(term=""):
     # result page, examples:  /search/glucose?flag=abnormal   /search?doctor=3   /search/glucose?page=2
     filters = read_filters()
     typed = request.args.get("q", "").strip().strip("/")
     if typed:  # the form sends ?q=..., forward to /search/<term>
         return redirect(url_for("search", term=typed, **filters))
+
+    # a visitor can search the statistics, but not for a person
+    if not names_allowed() and not search_is_public(term, filters):
+        return redirect(url_for("login", next=request.full_path.rstrip("?")))
 
     # no list without a search
     searched = bool(term or filters.keys() - {"field"})
@@ -795,7 +815,7 @@ def search(term=""):
     return render_template("results.html", term=term, filters=filters, searched=searched,
                            heading=search_heading(term, filters) if searched else "Search",
                            matches=find_matches(term, filters.get("field")),
-                           rows=rows[first:first + PAGE_SIZE], first_row=first + 1,
+                           rows=rows[first:first + PAGE_SIZE] if names_allowed() else [], first_row=first + 1,
                            page=page, pages=pages, summary=summary(rows))
 
 
@@ -867,11 +887,14 @@ def staff():
 
 
 @app.route("/diagnosis/<code>")
-@login_required
 def diagnosis(code):
-    # one diagnosis with its charts and patients
+    # one diagnosis. A visitor sees the numbers, the patients are only for users
     entry = load_diagnosis(code)
-    return render_template("diagnosis.html", diagnosis=entry, summary=summary(entry["results"]))
+    patient_count = len(entry["patients"])
+    if not names_allowed():
+        entry["patients"] = []
+    return render_template("diagnosis.html", diagnosis=entry, summary=summary(entry["results"]),
+                           patient_count=patient_count)
 
 
 @app.route("/patient/<int:patient_id>")
@@ -891,12 +914,15 @@ def patient(patient_id):
 
 
 @app.route("/analysis/<code>")
-@login_required
 def analysis(code):
     # one analysis with the links to LOINC, UniProt and ChEBI
     entry = load_analysis(code)
+    numbers = summary(entry["results"])
     patients = sorted({(r["patient"], r["patient_id"]) for r in entry["results"]})
-    return render_template("analysis.html", analysis=entry, summary=summary(entry["results"]), patients=patients)
+    if not names_allowed():
+        entry["results"] = []
+        patients = []
+    return render_template("analysis.html", analysis=entry, summary=numbers, patients=patients)
 
 
 @app.route("/help")
@@ -960,8 +986,7 @@ def api_statistics():
 def api_search(term=""):
     # the search hits with their statistics
     filters = read_filters()
-    searched = bool(term or filters.keys() - {"field", "department"})
-    if searched and current_user() is None:      # the charts of the home page work without a login
+    if not names_allowed() and not search_is_public(term, filters):
         abort(401, "Log in first, or send the name and the password of an account (curl -u name).")
     rows = find_results(term, filters)
     data = {"term": term, "filters": filters}
@@ -971,10 +996,13 @@ def api_search(term=""):
 
 
 @app.route("/api/suggest/<path:term>")
-@login_required
 def api_suggest(term):
     # suggestions for the search field
-    return as_json(find_matches(term.strip(), request.args.get("field")))
+    matches = find_matches(term.strip(), request.args.get("field"))
+    if not names_allowed():
+        public_types = [SEARCH_FIELDS[field][0] for field in PUBLIC_FIELDS]
+        matches = [match for match in matches if match["type"] in public_types]
+    return as_json(matches)
 
 
 @app.route("/api/doctors")
@@ -1000,10 +1028,12 @@ def api_diagnoses():
 
 
 @app.route("/api/diagnoses/<code>")
-@login_required
 def api_diagnosis(code):
     entry = load_diagnosis(code)
     entry.update(chart_numbers(entry["results"]))
+    if not names_allowed():  # a visitor gets the numbers of the charts, no persons
+        entry["patients"] = []
+        entry["results"] = []
     return as_json(entry)
 
 
@@ -1037,11 +1067,14 @@ def api_patient_analysis(patient_id, code):
 
 
 @app.route("/api/analyses/<code>")
-@login_required
 def api_analysis(code):
     entry = load_analysis(code)
     entry["flags"] = flag_counts(entry["results"])
     entry["values"] = chart_values(entry["results"])
+    if not names_allowed():  # a visitor gets the values, but not whose they are
+        entry["results"] = []
+        for value in entry["values"]:
+            value["patient"] = value["patient_id"] = value["technician"] = value["comment"] = None
     return as_json(entry)
 
 

@@ -146,16 +146,44 @@ class DatabaseReportTests(unittest.TestCase):
 
 @unittest.skipUnless(lims.CREDENTIALS.is_file(), "set up the read-only MySQL login for integration checks")
 class LoginTests(unittest.TestCase):
-    def test_visitor_sees_the_statistics_but_no_patients(self):
+    def test_visitor_sees_statistics_but_no_names(self):
         visitor = client_as(None)
-        self.assertEqual(200, visitor.get("/").status_code)
-        self.assertEqual(200, visitor.get("/api/statistics").status_code)
-        self.assertEqual([], visitor.get("/api/search").get_json()["results"])
-        for path in ("/search/glucose", "/patient/9", "/diagnosis/E11", "/analysis/GLU", "/staff"):
+        staff = client_as("staff")
+        # every name of a patient, a doctor and a technician in the database
+        names = {p["first_name"] + " " + p["last_name"] for p in staff.get("/api/patients").get_json()}
+        names |= {p["last_name"] + ", " + p["first_name"] for p in staff.get("/api/patients").get_json()}
+        names |= {person["name"] for path in ("/api/doctors", "/api/technicians") for person in staff.get(path).get_json()}
+
+        # open for everybody: the statistics of a search without persons, of a diagnosis and of an analysis
+        for path in ("/", "/?view=activity", "/search", "/search/glucose?field=analysis", "/search/E11?field=diagnosis",
+                     "/search?start=2026-10-01&end=2026-10-07", "/diagnosis/E11", "/analysis/GLU",
+                     "/api/statistics", "/api/search/glucose?field=analysis", "/api/diagnoses/E11",
+                     "/api/analyses/GLU", "/api/suggest/gl", "/api/suggest/ke"):
+            response = visitor.get(path)
+            self.assertEqual(200, response.status_code, path)
+            text = response.get_data(as_text=True)
+            found = [name for name in names if name in text]
+            self.assertEqual([], found, path)
+            self.assertNotIn('href="/patient/', text, path)
+
+        # the numbers of the charts are there, the single results are not
+        data = visitor.get("/api/search/glucose?field=analysis").get_json()
+        self.assertGreater(data["summary"]["results"], 0)
+        self.assertEqual([], data["results"])
+        values = visitor.get("/api/analyses/GLU").get_json()["values"]
+        self.assertTrue(values)
+        self.assertTrue(all(value["patient"] is None and value["patient_id"] is None for value in values))
+        self.assertEqual([], visitor.get("/api/diagnoses/E11").get_json()["patients"])
+
+    def test_visitor_cannot_search_for_a_person(self):
+        visitor = client_as(None)
+        for path in ("/patient/9", "/staff", "/search/Keller?field=patient", "/search/Kessler?field=doctor",
+                     "/search/Berisha?field=technician", "/search/Keller", "/search?doctor=3", "/search?technician=2"):
             response = visitor.get(path)
             self.assertEqual(302, response.status_code, path)
             self.assertIn("/login", response.headers["Location"])
-        for path in ("/api/search/glucose", "/api/patients", "/api/patients/9", "/api/suggest/gl"):
+        for path in ("/api/patients", "/api/patients/9", "/api/patients/9/analyses/GLU", "/api/doctors",
+                     "/api/technicians", "/api/search/Keller?field=patient", "/api/search/Keller", "/api/search?doctor=3"):
             self.assertEqual(401, visitor.get(path).status_code, path)
 
     def test_only_the_admin_sees_the_box_behind_the_page(self):
