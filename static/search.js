@@ -1,11 +1,14 @@
-// Suggestions under the search field.
+// The search field works like a dropdown list.
 // First the user chooses what to search for (patient, doctor, analysis ...).
-// While typing, the field asks the API what starts with these letters:  /api/suggest/gl?field=analysis
-// A click on a suggestion opens its page, the arrow keys and Enter work too.
+// A click in the field opens the list of all entries, typing makes the list shorter.
+// The list comes from the API:  /api/options/analysis
+// "All fields" has no list, there the API is asked while typing:  /api/suggest/gl
 
 const searchField = document.getElementById("q");
 const searchIn = document.getElementById("search-in");  // the list of the fields
 const suggestionList = document.getElementById("suggestions");
+const listButton = document.getElementById("open-list");  // the arrow in the search field
+const optionsOfField = {};  // lists that are already loaded
 
 // placeholder of the search field for every field
 const PLACEHOLDER = {
@@ -22,19 +25,57 @@ if (searchField && suggestionList) {
   searchField.addEventListener("input", () => {
     clearTimeout(typingTimer);
     hideSuggestions();
-    typingTimer = setTimeout(loadSuggestions, 200);  // wait until the user stops typing
+    typingTimer = setTimeout(openList, 150);  // wait until the user stops typing
   });
+  searchField.addEventListener("click", openList);  // a click in the field opens the list
   searchField.addEventListener("keydown", useKeys);
-  // another field: other placeholder and other suggestions
+  // the arrow opens and closes the list
+  listButton.addEventListener("click", () => {
+    if (suggestionList.hidden) {
+      searchField.focus();
+      openList();
+    } else {
+      hideSuggestions();
+    }
+  });
+  // another field: other placeholder and another list
   searchIn.addEventListener("change", () => {
     searchField.placeholder = PLACEHOLDER[searchIn.value];
-    loadSuggestions();
+    openList();
   });
   searchField.placeholder = PLACEHOLDER[searchIn.value];
   // a click somewhere else closes the list
   document.addEventListener("click", event => {
     if (!event.target.closest(".search-field")) hideSuggestions();
   });
+}
+
+// show the list: all entries of the chosen field that fit to the typed text
+async function openList() {
+  const field = searchIn.value;
+  if (field === "") return loadSuggestions();  // all fields: ask the API
+  hideSuggestions();
+  const version = suggestionVersion;
+  try {
+    if (!optionsOfField[field]) optionsOfField[field] = await getJSON("/api/options/" + field);
+    if (version !== suggestionVersion) return;  // the user typed on in the meantime
+    const text = plain(searchField.value.trim());
+    showSuggestions(optionsOfField[field].filter(option => fits(option, text)));
+  } catch (error) {
+    if (version === suggestionVersion) hideSuggestions();
+  }
+}
+
+// small letters without accents and brackets:  "Müller, Lukas (9)"  ->  "muller  lukas  9 "
+function plain(text) {
+  return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[(),]/g, " ");
+}
+
+// an entry fits when one of its words starts with the typed text (or the patient ID)
+function fits(option, text) {
+  if (text === "") return true;
+  if (option.type === "Patient" && String(option.id) === text) return true;
+  return (" " + plain(option.text)).includes(" " + text);
 }
 
 async function loadSuggestions() {
@@ -83,7 +124,10 @@ function hideSuggestions() {
 // arrow keys mark a suggestion, Enter opens it, Escape closes the list
 function useKeys(event) {
   const links = suggestionList.querySelectorAll("a");
-  if (links.length === 0) return;
+  if (links.length === 0) {
+    if (event.key === "ArrowDown") openList();  // arrow down opens the list
+    return;
+  }
   if (event.key === "ArrowDown") {
     chosen = Math.min(chosen + 1, links.length - 1);
   } else if (event.key === "ArrowUp") {

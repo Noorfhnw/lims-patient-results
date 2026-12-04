@@ -186,6 +186,18 @@ class LoginTests(unittest.TestCase):
                      "/api/technicians", "/api/search/Keller?field=patient", "/api/search/Keller", "/api/search?doctor=3"):
             self.assertEqual(401, visitor.get(path).status_code, path)
 
+    def test_dropdown_lists_of_the_search_field(self):
+        visitor, staff = client_as(None), client_as("staff")
+        analyses = visitor.get("/api/options/analysis").get_json()
+        self.assertIn({"type": "Analysis", "text": "Glucose (GLU)", "id": "GLU", "url": "/analysis/GLU"}, analyses)
+        self.assertEqual(sorted(a["text"].lower() for a in analyses), [a["text"].lower() for a in analyses])
+        for field in ("diagnosis", "department", "loinc"):
+            self.assertTrue(visitor.get("/api/options/" + field).get_json(), field)
+        for field in ("patient", "doctor", "technician"):  # lists with names need a login
+            self.assertEqual(401, visitor.get("/api/options/" + field).status_code, field)
+            self.assertTrue(staff.get("/api/options/" + field).get_json(), field)
+        self.assertEqual(404, staff.get("/api/options/nothing").status_code)
+
     def test_only_the_admin_sees_the_box_behind_the_page(self):
         self.assertNotIn("Behind this page", client_as(None).get("/").get_data(as_text=True))
         self.assertNotIn("Behind this page", client_as("staff").get("/patient/9").get_data(as_text=True))

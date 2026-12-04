@@ -305,6 +305,11 @@ def find_matches(term, field=None):
     rows = query(MATCHES, [starts, number, starts, starts, starts, prefix, starts, prefix, starts, prefix])
     if field in SEARCH_FIELDS:
         rows = [row for row in rows if row["type"] == SEARCH_FIELDS[field][0]]
+    return with_addresses(rows)
+
+
+def with_addresses(rows):
+    # add the link of the page to every entry
     for row in rows:
         if row["type"] == "Patient":
             row["url"] = url_for("patient", patient_id=row["id"])
@@ -319,6 +324,32 @@ def find_matches(term, field=None):
         else:  # department
             row["url"] = url_for("search", department=row["id"])
     return rows
+
+
+# all entries of one search field, for the dropdown list (same columns as MATCHES)
+OPTIONS = {
+    "patient":    """SELECT 'Patient' AS type, CONCAT(first_name, ' ', last_name) AS text, patient_id AS id
+                     FROM patients ORDER BY last_name, first_name""",
+    "doctor":     """SELECT 'Doctor' AS type, CONCAT_WS(', ', CONCAT(first_name, ' ', last_name), department) AS text,
+                            doctor_id AS id
+                     FROM doctors ORDER BY last_name, first_name""",
+    "technician": """SELECT 'Technician' AS type, CONCAT(first_name, ' ', last_name) AS text, technician_id AS id
+                     FROM technicians ORDER BY last_name, first_name""",
+    "analysis":   """SELECT 'Analysis' AS type, CONCAT(analysis_name, ' (', analysis_code, ')') AS text,
+                            analysis_code AS id
+                     FROM analyses ORDER BY analysis_name""",
+    "diagnosis":  """SELECT 'Diagnosis' AS type, CONCAT(icd10_code, ' ', diagnosis_name) AS text, icd10_code AS id
+                     FROM diagnoses ORDER BY icd10_code""",
+    "department": """SELECT DISTINCT 'Department' AS type, department AS text, department AS id
+                     FROM doctors WHERE department IS NOT NULL ORDER BY department""",
+    "loinc":      """SELECT 'LOINC number' AS type, CONCAT(l.loinc_num, ' ', l.long_common_name) AS text,
+                            a.analysis_code AS id
+                     FROM loinc_codes l JOIN analyses a ON a.analysis_id = l.analysis_id ORDER BY l.loinc_num""",
+}
+
+
+def all_options(field):
+    return with_addresses(query(OPTIONS[field]))
 
 
 def patient_number(term):
@@ -1003,6 +1034,16 @@ def api_suggest(term):
         public_types = [SEARCH_FIELDS[field][0] for field in PUBLIC_FIELDS]
         matches = [match for match in matches if match["type"] in public_types]
     return as_json(matches)
+
+
+@app.route("/api/options/<field>")
+def api_options(field):
+    # all entries of one search field
+    if field not in OPTIONS:
+        abort(404, f"There is no search field {field}.")
+    if not names_allowed() and field not in PUBLIC_FIELDS:
+        abort(401, "Log in first, or send the name and the password of an account (curl -u name).")
+    return as_json(all_options(field))
 
 
 @app.route("/api/doctors")

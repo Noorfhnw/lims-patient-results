@@ -16,7 +16,7 @@ every diagnosis to its entry in ICD-10.
 | Home page: title | "Laboratory workspace" | `/` |
 | Home page: purpose/about text | A paragraph under the title says what the database is, what it stores and where the reference data comes from, with a link to the long text on the about page | `/`, `/about` |
 | Home page: statistics of database entries | The number of entries of the reference databases (ICD-10, LOINC, UniProt, ChEBI), the patients and results of every diagnosis, and the weekly result volume. Result statistics has the charts by department. | `/`, `/?view=activity` |
-| Home page: search field with Go button **or** table with links | I did both: a search field with Go button. A list before the field says what is searched (patient, doctor, technician, analysis, diagnosis, department, LOINC number), and the field suggests while the user types. A table of all diagnoses and a list of all analyses with links. Patients are not listed: they are shown after a search | `/` |
+| Home page: search field with Go button **or** table with links | I did both: a search field with Go button. A list before the field says what is searched (patient, doctor, technician, analysis, diagnosis, department, LOINC number). The search field itself is a dropdown list of all entries of this field, and typing makes the list shorter. A table of all diagnoses and a list of all analyses with links. Patients are not listed: they are shown after a search | `/` |
 | Result page: what was found | A table "Found" names first what the term is (patient, doctor, analysis ...), each with the link to its page | `/search/<term>` |
 | Result page: result table with search hits | Table with date, patient, analysis, result, flag, diagnosis, doctor who ordered, technician who validated, LOINC | `/search/<term>` |
 | Result page: graphics showing result statistics | 5 charts: reference range (pie), hits per analysis, hits per diagnosis, patients by age and sex, hits per week | `/search/<term>` |
@@ -189,6 +189,7 @@ I did this so that every result has an address that can be saved or sent.
 | `GET /api/search/<term>` | Search hits with their statistics (the numbers of the five charts) |
 | `GET /api/search/<term>?flag=abnormal` | Only the hits outside the reference range |
 | `GET /api/search/<term>?start=2026-10-01&end=2026-10-31` | Only the hits of a period. Also `?doctor=3` and `?technician=2` |
+| `GET /api/options/<field>` | All entries of one search field (`analysis`, `diagnosis`, `department`, `loinc`; after a login also `patient`, `doctor`, `technician`). The search field shows them as a dropdown list |
 | `GET /api/suggest/<letters>` | What starts with these letters: type, name and address. The search field uses it |
 | `GET /api/doctors` | All doctors with their patients, orders, ordered tests and validated results |
 | `GET /api/technicians` | All technicians with their validated and rejected results |
