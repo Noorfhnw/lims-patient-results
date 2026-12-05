@@ -137,7 +137,7 @@ table.report .nowrap { white-space: nowrap; }
 .tag.stat       { color: #a71d2a; font-weight: 700; background: none; border: 0; padding: 0; }
 
 /* header box of an analysis or a diagnosis */
-.specimen       { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--primary); border-radius: 6px; }
+.specimen       { background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
 .specimen-top   { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; padding: 12px 16px;
                   border-bottom: 1px solid var(--line); }
 .specimen-top h1 { font-size: 1.6rem; font-weight: 600; margin: 0; }
@@ -217,7 +217,7 @@ footer          { padding: 20px 0 36px; font-size: .8rem; color: var(--muted); }
 .date-range { color: #333333; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; font-size: .85rem; }
 .date-range span, .record-id { display: block; margin-bottom: 2px; color: var(--muted); font-size: .7rem; font-weight: 600; text-transform: uppercase; }
 .lookup-panel, .panel { border: 1px solid var(--line); border-radius: 7px; background: var(--card); }
-.lookup-panel { border-left: 4px solid var(--primary); padding: 16px 20px 12px; }
+.lookup-panel { border: 0; border-radius: 0; background: none; padding: 0 0 12px; }
 .lookup-panel h2, .panel-heading h2 { margin: 0; font-size: 1rem; font-weight: 600; }
 .lookup-panel .search { margin-top: 10px; }
 .search { gap: 7px; margin-bottom: 0; }
@@ -254,7 +254,7 @@ table.register-table td { padding: 9px 14px; font-size: .85rem; vertical-align: 
 .overview-aside { display: grid; gap: 14px; }
 .volume-graph { display: flex; align-items: stretch; gap: 3px; margin: 14px 16px 0; height: 100px; border-bottom: 1px solid #c0c0c0; background: repeating-linear-gradient(to top, transparent 0 32px, #efefef 32px 33px); }
 .volume-graph a { display: flex; flex: 1; min-width: 0; align-items: end; }
-.volume-graph i { width: 100%; height: var(--height); border-radius: 2px 2px 0 0; background: #333333; }
+.volume-graph i { width: 100%; height: var(--height); border-radius: 2px 2px 0 0; background: #555555; }
 .volume-graph a:hover i, .volume-graph a:focus i { background: #d72b39; }
 .volume-axis, .graph-caption, .references-panel dl div { display: flex; justify-content: space-between; gap: 8px; }
 .volume-axis { margin: 5px 16px 13px; color: var(--muted); font-size: .7rem; }
@@ -268,7 +268,7 @@ table.register-table td { padding: 9px 14px; font-size: .85rem; vertical-align: 
 /* Patient record */
 .record-path { display: flex; gap: 9px; padding: 16px 0 12px; align-items: center; color: var(--muted); font-size: .8rem; }
 .record-path a { text-decoration: none; }
-.record-header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 18px; background: #fdfdfd; border: 1px solid #cecece; border-left: 4px solid #d72b39; border-radius: 6px; }
+.record-header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 0; background: var(--page); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
 .identity { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .initials { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 8px; background: #e6e6e6; color: #111111; font-size: 1.1rem; font-weight: 600; }
 .record-header h1 { font-size: 1.7rem; line-height: 1.1; font-weight: 600; margin: 0; }
@@ -338,7 +338,7 @@ table.cumulative { width: 100%; border-collapse: separate; border-spacing: 0; fo
   .workspace-heading { align-items: start; flex-direction: column; gap: 8px; padding: 22px 0 16px; }
   .date-range { display: flex; gap: 6px; align-items: baseline; }
   .date-range span { text-transform: none; }
-  .lookup-panel { padding: 12px; }
+  .lookup-panel { padding: 0 0 12px; }
   .search select { min-width: 98px; max-width: 115px; }
   .search-field { flex-basis: 110px; }
   .search button { min-width: 42px; padding-inline: 10px; }
@@ -347,7 +347,7 @@ table.cumulative { width: 100%; border-collapse: separate; border-spacing: 0; fo
   .metric-strip > div { padding-inline: 8px; }
   .view-tabs { gap: 16px; } .view-tabs a { font-size: .8rem; }
   .overview-layout { grid-template-columns: minmax(0, 1fr); }
-  .record-header { padding: 9px 12px; flex-wrap: wrap; gap: 7px; }
+  .record-header { padding: 9px 0; flex-wrap: wrap; gap: 7px; }
   .initials { width: 35px; height: 35px; font-size: .85rem; }
   .record-totals { gap: 10px; }
   .record-totals div { display: flex; flex-direction: row-reverse; align-items: baseline; gap: 3px; border: 0; padding: 0; }

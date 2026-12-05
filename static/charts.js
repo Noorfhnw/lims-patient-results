@@ -16,7 +16,7 @@ const FLAG_ORDER  = ["N", "H", "L"];
 
 // women and men in the age chart
 const SEX_TEXT   = { female: "women", male: "men", unknown: "unknown" };
-const SEX_COLOUR = { female: "#111111", male: "#9a9a9a", unknown: "#dedede" };
+const SEX_COLOUR = { female: "#555555", male: "#a6a6a6", unknown: "#dedede" };
 const SEX_ORDER  = ["female", "male", "unknown"];
 
 // animation when a chart is drawn
@@ -165,7 +165,7 @@ function drawFlagBars(id, rows, address) {
 
 // bar chart with one bar per person (doctor or technician)
 // rows   = [{id: 3, name: "Andrea Kessler", tests: 60, orders: 17}, ...]
-// series = which numbers are drawn: [{key: "tests", label: "ordered tests", colour: "#111111"}]
+// series = which numbers are drawn: [{key: "tests", label: "ordered tests", colour: "#555555"}]
 // a click on a bar opens address + id, for example /search?doctor=3
 function drawPersonBars(id, rows, series, address) {
   if (rows.length === 0) return showMessage(id, "Nothing to show.");
