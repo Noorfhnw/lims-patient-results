@@ -16,7 +16,6 @@ const FLAG_ORDER  = ["N", "H", "L"];
 
 // women and men in the age chart
 const SEX_TEXT   = { female: "women", male: "men", unknown: "unknown" };
-const SEX_COLOUR = { female: "#555555", male: "#a6a6a6", unknown: "#dedede" };
 const SEX_ORDER  = ["female", "male", "unknown"];
 
 // animation when a chart is drawn
@@ -141,8 +140,9 @@ function drawFlagPie(id, counts) {
 // rows = [{code: "E11", name: "Type 2 diabetes mellitus", N: 203, H: 95, L: 11}, ...]
 const SHARE_COLOURS = ["#333333", "#d72b39", "#777777", "#e8848c", "#a6a6a6", "#f1b9be", "#555555", "#c9c9c9", "#8c8c8c"];
 
-function drawSharePie(id, rows, address) {
-  if (rows.length === 0) return showMessage(id, "No results to show.");
+// smallest = slices below this share go into "Other", colours = colours of the slices
+function drawSharePie(id, rows, address, smallest, colours) {
+  if (rows.length === 0) return showMessage(id, "Nothing to show.");
 
   showChart(id, () => {
     const element = document.getElementById(id);
@@ -151,8 +151,9 @@ function drawSharePie(id, rows, address) {
       [["Name", "Number"], ...rows.map(r => [r.code, r.N + r.H + r.L])]);
     const chart = new google.visualization.PieChart(element);
     chart.draw(data, {
-      colors: SHARE_COLOURS, fontName: FONT, backgroundColor: "transparent", pieSliceBorderColor: PAPER,
-      pieSliceText: "percentage", sliceVisibilityThreshold: 0.04, pieResidueSliceLabel: "Other",
+      colors: colours || SHARE_COLOURS, fontName: FONT, backgroundColor: "transparent", pieSliceBorderColor: PAPER,
+      pieSliceText: "percentage", sliceVisibilityThreshold: smallest === undefined ? 0.04 : smallest,
+      pieResidueSliceLabel: "Other",
       pieResidueSliceColor: "#dedede", chartArea: { left: 4, top: 10, right: 4, bottom: 10 },
       legend: { position: "right", alignment: "center", textStyle: { color: INK, fontName: FONT } },
     });
@@ -226,21 +227,22 @@ function shortName(name) {
   return name.length > 30 ? name.slice(0, 27) + "..." : name;
 }
 
-// column chart: results per week, inside, above and below the range
+// line chart: results per week, one line for all and one each for high and low
 // weeks = [{week: "2026-10-05", N: 20, H: 6, L: 1}, ...]     week = the Monday
-function drawWeekColumns(id, weeks) {
+function drawWeekLine(id, weeks) {
   if (weeks.length === 0) return showMessage(id, "No results to show.");
 
   showChart(id, () => {
     const element = document.getElementById(id);
     element.style.height = "";
     const data = google.visualization.arrayToDataTable(
-      [["Week", ...FLAG_ORDER.map(flag => FLAG_TEXT[flag])],
-       ...weeks.map(w => [swissDate(w.week + " ").slice(0, 6), w.N, w.H, w.L])]);
-    new google.visualization.ColumnChart(element).draw(data, {
-      isStacked: true, colors: FLAG_ORDER.map(flag => FLAG_COLOUR[flag]), fontName: FONT,
-      backgroundColor: "transparent", legend: "none", bar: { groupWidth: "70%" }, animation: ANIMATION,
-      chartArea: { left: 44, top: 12, right: 10, bottom: 46 },
+      [["Week", "all results", FLAG_TEXT.H, FLAG_TEXT.L],
+       ...weeks.map(w => [swissDate(w.week + " ").slice(0, 6), w.N + w.H + w.L, w.H, w.L])]);
+    new google.visualization.LineChart(element).draw(data, {
+      colors: ["#555555", FLAG_COLOUR.H, FLAG_COLOUR.L], lineWidth: 2, pointSize: 5, fontName: FONT,
+      backgroundColor: "transparent", animation: ANIMATION,
+      legend: { position: "top", alignment: "end", textStyle: { color: INK, fontName: FONT } },
+      chartArea: { left: 44, top: 34, right: 16, bottom: 46 },
       hAxis: { textStyle: { color: MUTED, fontSize: 11 }, slantedText: weeks.length > 8, slantedTextAngle: 45 },
       vAxis: { minValue: 0, format: "0", gridlines: { color: RULE }, minorGridlines: { count: 0 },
                baselineColor: INK, textStyle: { color: MUTED } },
@@ -248,27 +250,21 @@ function drawWeekColumns(id, weeks) {
   });
 }
 
-// column chart: patients per age group, women and men
-// groups = [{group: "40-59", female: 3, male: 5, unknown: 0}, ...]
-function drawAgeColumns(id, groups) {
-  const used = SEX_ORDER.filter(sex => groups.some(group => group[sex] > 0));
-  if (used.length === 0) return showMessage(id, "No patients to show.");
+// colours for the patient groups: greys and a light red (strong red and blue already mean high and low)
+const GROUP_COLOURS = ["#333333", "#e8848c", "#8c8c8c", "#f1b9be", "#c9c9c9"];
 
-  showChart(id, () => {
-    const element = document.getElementById(id);
-    element.style.height = "";
-    const data = google.visualization.arrayToDataTable(
-      [["Age", ...used.map(sex => SEX_TEXT[sex])], ...groups.map(group => [group.group, ...used.map(sex => group[sex])])]);
-    new google.visualization.ColumnChart(element).draw(data, {
-      isStacked: true, colors: used.map(sex => SEX_COLOUR[sex]), fontName: FONT, backgroundColor: "transparent",
-      bar: { groupWidth: "62%" }, animation: ANIMATION,
-      legend: { position: "top", alignment: "end", textStyle: { color: INK, fontName: FONT } },
-      chartArea: { left: 36, top: 34, right: 10, bottom: 30 },
-      hAxis: { textStyle: { color: MUTED } },
-      vAxis: { minValue: 0, format: "0", gridlines: { color: RULE }, minorGridlines: { count: 0 },
-               baselineColor: INK, textStyle: { color: MUTED } },
-    });
-  });
+// pie chart: patients by age group
+// groups = [{group: "40-59", female: 3, male: 5, unknown: 0}, ...]
+function drawAgePie(id, groups) {
+  const rows = groups.map(group => ({ code: group.group + " years", N: group.female + group.male + group.unknown, H: 0, L: 0 }));
+  drawSharePie(id, rows.filter(row => row.N > 0), null, 0, GROUP_COLOURS);
+}
+
+// pie chart: patients by sex
+function drawSexPie(id, groups) {
+  const rows = SEX_ORDER.map(sex => (
+    { code: SEX_TEXT[sex], N: groups.reduce((sum, group) => sum + group[sex], 0), H: 0, L: 0 }));
+  drawSharePie(id, rows.filter(row => row.N > 0), null, 0, GROUP_COLOURS);
 }
 
 // one line of the tooltip of a point or column
@@ -386,8 +382,9 @@ async function loadCharts(url) {
     if (onPage("chart-flags"))     drawFlagPie("chart-flags", data.flags);
     if (onPage("chart-analyses"))  drawFlagBars("chart-analyses", data.analyses, "/analysis/");
     if (onPage("chart-diagnoses")) drawFlagBars("chart-diagnoses", data.diagnoses, "/diagnosis/");
-    if (onPage("chart-weeks"))     drawWeekColumns("chart-weeks", data.weeks);
-    if (onPage("chart-ages"))      drawAgeColumns("chart-ages", data.ages);
+    if (onPage("chart-weeks"))     drawWeekLine("chart-weeks", data.weeks);
+    if (onPage("chart-ages"))      drawAgePie("chart-ages", data.ages);
+    if (onPage("chart-sexes"))     drawSexPie("chart-sexes", data.ages);
     return data;
   } catch (error) {
     if (request === latestChartRequest) {
