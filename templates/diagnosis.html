@@ -19,6 +19,7 @@
     <div><div class="label-text">Patients</div><div class="v">{{ patient_count }}</div></div>
     <div><div class="label-text">Validated results</div><div class="v">{{ summary.results }}</div></div>
     <div><div class="label-text">Outside range</div><div class="v">{{ summary.outside }}{% if summary.results %} ({{ summary.outside_percent }} %){% endif %}</div></div>
+    <div><div class="label-text">Not supported by the lab</div><div class="v">{{ diagnosis.support.not_supported }} of {{ diagnosis.support.supported + diagnosis.support.not_supported }} patients</div></div>
   </div>
   <div class="specimen-foot">ICD-10 chapter: {{ diagnosis.chapter }}</div>
 </section>
@@ -72,6 +73,7 @@
         <thead><tr>
           <th>ID</th><th>Patient</th><th>Sex</th><th class="num">Age</th><th class="num">Orders</th>
           <th class="hide-narrow">First order</th><th class="hide-narrow">Last order</th>
+          <th>Lab supports the diagnosis</th>
         </tr></thead>
         <tbody>
           {% for p in diagnosis.patients %}
@@ -83,9 +85,15 @@
               <td class="num">{{ p.orders }}</td>
               <td class="mono nowrap hide-narrow">{{ p.first_order|day }}</td>
               <td class="mono nowrap hide-narrow">{{ p.last_order|day }}</td>
+              <td>
+                {% if p.supported is none %}<span class="muted">no validated result</span>
+                {% elif p.supported %}yes
+                {% elif diagnosis.icd10_code == "Z00" %}<strong>no</strong>, {{ p.outside }} of {{ p.results }} results outside the range
+                {% else %}<strong>no</strong>, {{ p.results }} {{ "result" if p.results == 1 else "results" }}, none outside the range{% endif %}
+              </td>
             </tr>
           {% else %}
-            <tr><td colspan="7" class="muted">No lab order is stored for this diagnosis.</td></tr>
+            <tr><td colspan="8" class="muted">No lab order is stored for this diagnosis.</td></tr>
           {% endfor %}
         </tbody>
       </table>

@@ -20,6 +20,7 @@ every diagnosis to its entry in ICD-10.
 | Result page: what was found | A table "Found" names first what the term is (patient, doctor, analysis ...), each with the link to its page | `/search/<term>` |
 | Result page: result table with search hits | Table with date, patient, analysis, result, flag, diagnosis, doctor who ordered, technician who validated, LOINC | `/search/<term>` |
 | Result page: graphics showing result statistics | Charts: reference range (pie), hits per analysis and per diagnosis (bars), patients by age and by sex (pies), hits per week (line with the peaks) | `/search/<term>` |
+| Extra: wrong diagnoses | I added a chart and a table column that count, per diagnosis, the patients whose lab values do not support the diagnosis (all results inside the range). The page of a diagnosis says it for every patient. The rule is the function `lab_supports()` in `app.py` | `/`, `/diagnosis/<code>` |
 | Result page: link out to external database entries | Every LOINC number opens the entry at loinc.org | `/search/<term>` |
 | Bonus 1 (+0.5): consecutive result pages and help/about/contact pages | Home -> diagnosis -> patient -> analysis. The "?" menu in the header and the footer of every page link to help, about and contact | `/diagnosis/<code>`, `/patient/<id>`, `/analysis/<code>`, `/help`, `/about`, `/contact` |
 | Bonus 2 (+0.5): RESTful API, result page callable directly via URL | Every result page has its own address, and every page has a JSON twin | `/search/glucose`, `/api/search/glucose` |
@@ -194,7 +195,7 @@ I did this so that every result has an address that can be saved or sent.
 | `GET /api/doctors` | All doctors with their patients, orders, ordered tests and validated results |
 | `GET /api/technicians` | All technicians with their validated and rejected results |
 | `GET /api/units` | The units with name, UCUM code and analyses |
-| `GET /api/diagnoses` | All diagnoses with their number of patients, orders and results |
+| `GET /api/diagnoses` | All diagnoses with their number of patients, orders and results, and how many patients have lab values that support the diagnosis or not |
 | `GET /api/diagnoses/<code>` | One diagnosis with patients, results and statistics |
 | `GET /api/patients` | All patients with their number of orders and results |
 | `GET /api/patients/<id>` | One patient with orders, diagnoses and results |

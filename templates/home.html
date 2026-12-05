@@ -84,12 +84,13 @@
     <div class="table-responsive">
       <table class="report register-table">
         {% if view == "diagnoses" %}
-          <thead><tr><th>ICD-10</th><th>Diagnosis</th><th class="num">Patients</th><th class="num">Results</th><th class="num">Outside range</th></tr></thead>
+          <thead><tr><th>ICD-10</th><th>Diagnosis</th><th class="num">Patients</th><th class="num">Results</th><th class="num">Outside range</th><th class="num">Not supported by the lab</th></tr></thead>
           <tbody>{% for d in diagnoses %}<tr>
             <td><a href="{{ url_for('diagnosis', code=d.icd10_code) }}">{{ d.icd10_code }}</a></td>
             <td><a href="{{ url_for('diagnosis', code=d.icd10_code) }}">{{ d.diagnosis_name }}</a></td>
             <td class="num">{{ d.patients }}</td><td class="num">{{ d.results }}</td><td class="num">{{ d.outside or 0 }}</td>
-          </tr>{% else %}<tr><td colspan="5">No diagnoses recorded.</td></tr>{% endfor %}</tbody>
+            <td class="num">{{ d.not_supported }}</td>
+          </tr>{% else %}<tr><td colspan="6">No diagnoses recorded.</td></tr>{% endfor %}</tbody>
         {% else %}
           <thead><tr><th>Code</th><th>Analysis</th><th>Specimen</th><th>Unit</th></tr></thead>
           <tbody>{% for a in analyses %}<tr>
@@ -109,6 +110,16 @@
         <div id="chart-{{ view }}" class="chart"></div>
       </div>
     </section>
+    {% if view == "diagnoses" %}
+    {# wrong diagnoses: all lab values of the patient are normal #}
+    <section class="panel">
+      <header class="panel-heading"><h2>Diagnoses the lab does not support</h2></header>
+      <div class="panel-chart">
+        <div id="chart-support" class="chart"></div>
+      </div>
+      <p class="graph-caption">Not supported: all lab values of the patient are normal, so the diagnosis may be wrong.</p>
+    </section>
+    {% endif %}
     <section class="panel references-panel">
       <header class="panel-heading"><h2>Reference databases</h2></header>
       <dl>{% for name, count in [("ICD-10 diagnoses", stats.diagnoses), ("LOINC codes", stats.loinc_codes),
@@ -142,6 +153,11 @@
   getJSON("/api/search")
     .then(data => drawSharePie("chart-diagnoses", data.diagnoses, "/diagnosis/"))
     .catch(error => showMessage("chart-diagnoses", "The diagram could not be loaded: " + error.message));
+
+  // bars: patients the lab supports and patients it does not, per diagnosis
+  getJSON("/api/diagnoses")
+    .then(diagnoses => drawSupportBars("chart-support", diagnoses))
+    .catch(error => showMessage("chart-support", "The diagram could not be loaded: " + error.message));
 {% else %}
   // pie chart of the analyses per specimen, Jinja writes the numbers into the page
   chartsReady.then(() => drawSharePie("chart-analyses", [

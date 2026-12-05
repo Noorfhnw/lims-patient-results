@@ -34,6 +34,13 @@ class ReportLogicTests(unittest.TestCase):
                 lims.dump()
             self.assertEqual("previous dump", target.read_text())
 
+    def test_when_the_lab_supports_a_diagnosis(self):
+        self.assertTrue(lims.lab_supports("E11", 5, 2))  # a result outside the range
+        self.assertFalse(lims.lab_supports("E11", 5, 0))  # all normal: the diagnosis may be wrong
+        self.assertTrue(lims.lab_supports("Z00", 5, 0))  # check-up: normal values are the expected ones
+        self.assertFalse(lims.lab_supports("Z00", 5, 1))
+        self.assertIsNone(lims.lab_supports("E11", 0, 0))  # no validated result: no answer
+
     def test_only_finite_measurements_are_plotted(self):
         for text in ("<3", None, "NaN", "Infinity", "1e999"):
             self.assertIsNone(lims.to_number(text))
@@ -185,6 +192,17 @@ class LoginTests(unittest.TestCase):
         for path in ("/api/patients", "/api/patients/9", "/api/patients/9/analyses/GLU", "/api/doctors",
                      "/api/technicians", "/api/search/Keller?field=patient", "/api/search/Keller", "/api/search?doctor=3"):
             self.assertEqual(401, visitor.get(path).status_code, path)
+
+    def test_unsupported_diagnoses_are_counted_the_same_everywhere(self):
+        staff = client_as("staff")
+        for diagnosis in client_as(None).get("/api/diagnoses").get_json():
+            code = diagnosis["icd10_code"]
+            self.assertLessEqual(diagnosis["supported"] + diagnosis["not_supported"], diagnosis["patients"], code)
+            detail = staff.get("/api/diagnoses/" + code).get_json()
+            answers = [person["supported"] for person in detail["patients"]]
+            self.assertEqual(diagnosis["supported"], answers.count(True), code)
+            self.assertEqual(diagnosis["not_supported"], answers.count(False), code)
+            self.assertEqual(detail["support"]["not_supported"], answers.count(False), code)
 
     def test_dropdown_lists_of_the_search_field(self):
         visitor, staff = client_as(None), client_as("staff")

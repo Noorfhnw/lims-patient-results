@@ -490,9 +490,43 @@ def all_departments():
     return [row["department"] for row in rows]
 
 
+CHECK_UP = "Z00"  # check-up: here normal values are the expected ones
+
+
+def lab_supports(code, results, outside):
+    # does the lab support the diagnosis? yes if at least one result is outside the range.
+    # For the check-up it is the other way round. None = the patient has no result
+    if not results:
+        return None
+    if code == CHECK_UP:
+        return outside == 0
+    return outside > 0
+
+
+def diagnosis_support():
+    # per diagnosis: how many patients are supported by the lab and how many not
+    rows = query("""
+        SELECT od.icd10_code, o.patient_id, COUNT(r.result_id) AS results,
+               COALESCE(SUM(m.instrument_flag IN ('H', 'L')), 0) AS outside
+        FROM order_diagnoses od
+        JOIN lab_orders o   ON o.order_id       = od.order_id
+        JOIN order_items oi ON oi.order_id      = o.order_id
+        JOIN measurements m ON m.order_item_id  = oi.order_item_id
+        JOIN results r      ON r.measurement_id = m.measurement_id AND r.validation_status = 'Validated'
+        GROUP BY od.icd10_code, o.patient_id""")
+    support = {}
+    for row in rows:  # one row per patient and diagnosis
+        counts = support.setdefault(row["icd10_code"], {"supported": 0, "not_supported": 0})
+        if lab_supports(row["icd10_code"], row["results"], row["outside"]):
+            counts["supported"] += 1
+        else:
+            counts["not_supported"] += 1
+    return support
+
+
 def all_diagnoses():
-    # diagnoses with the number of patients, orders and results
-    return query("""
+    # diagnoses with the number of patients, orders and results, and the support numbers
+    diagnoses = query("""
         SELECT dg.icd10_code, dg.diagnosis_name, dg.chapter,
                COUNT(DISTINCT o.patient_id)                               AS patients,
                COUNT(DISTINCT o.order_id)                                 AS orders,
@@ -507,6 +541,10 @@ def all_diagnoses():
         GROUP BY dg.icd10_code
         ORDER BY dg.icd10_code
     """)
+    support = diagnosis_support()
+    for diagnosis in diagnoses:
+        diagnosis.update(support.get(diagnosis["icd10_code"], {"supported": 0, "not_supported": 0}))
+    return diagnoses
 
 
 def load_diagnosis(code):
@@ -520,13 +558,23 @@ def load_diagnosis(code):
     diagnosis["patients"] = query("""
         SELECT p.patient_id, p.first_name, p.last_name, p.sex,
                TIMESTAMPDIFF(YEAR, p.date_of_birth, CURDATE()) AS age,
-               COUNT(DISTINCT o.order_id) AS orders, MIN(o.order_time) AS first_order, MAX(o.order_time) AS last_order
+               COUNT(DISTINCT o.order_id) AS orders, MIN(o.order_time) AS first_order, MAX(o.order_time) AS last_order,
+               COUNT(r.result_id) AS results,
+               COALESCE(SUM(r.result_id IS NOT NULL AND m.instrument_flag IN ('H', 'L')), 0) AS outside
         FROM order_diagnoses od
         JOIN lab_orders o ON o.order_id   = od.order_id
         JOIN patients p   ON p.patient_id = o.patient_id
+        LEFT JOIN order_items oi ON oi.order_id      = o.order_id
+        LEFT JOIN measurements m ON m.order_item_id  = oi.order_item_id
+        LEFT JOIN results r      ON r.measurement_id = m.measurement_id AND r.validation_status = 'Validated'
         WHERE od.icd10_code = %s
         GROUP BY p.patient_id
         ORDER BY p.last_name, p.first_name""", (code,))
+    # True, False or None for every patient
+    for person in diagnosis["patients"]:
+        person["supported"] = lab_supports(code, person["results"], person["outside"])
+    answers = [person["supported"] for person in diagnosis["patients"]]
+    diagnosis["support"] = {"supported": answers.count(True), "not_supported": answers.count(False)}
     return diagnosis
 
 

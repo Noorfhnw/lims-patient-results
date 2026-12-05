@@ -193,6 +193,34 @@ function drawFlagBars(id, rows, address) {
   });
 }
 
+// bar chart: for every diagnosis the patients the lab supports and the patients it does not
+// diagnoses = [{icd10_code: "E11", diagnosis_name: "...", supported: 12, not_supported: 1}, ...]
+function drawSupportBars(id, diagnoses) {
+  const rows = diagnoses.filter(d => d.supported + d.not_supported > 0);
+  if (rows.length === 0) return showMessage(id, "Nothing to show.");
+
+  showChart(id, () => {
+    const element = document.getElementById(id);
+    element.style.height = (76 + rows.length * 22) + "px";  // one line per diagnosis
+    const data = google.visualization.arrayToDataTable(
+      [["Diagnosis", "supported", "not supported"], ...rows.map(d => [d.icd10_code, d.supported, d.not_supported])]);
+    const chart = new google.visualization.BarChart(element);
+    chart.draw(data, {
+      isStacked: true, colors: ["#a6a6a6", FLAG_COLOUR.H], fontName: FONT, backgroundColor: "transparent",
+      bar: { groupWidth: "66%" }, animation: ANIMATION,
+      legend: { position: "top", alignment: "end", textStyle: { color: INK, fontName: FONT } },
+      chartArea: { left: 42, top: 30, right: 14, bottom: 30 },
+      hAxis: { minValue: 0, format: "0", gridlines: { color: RULE }, minorGridlines: { count: 0 },
+               baselineColor: INK, textStyle: { color: MUTED } },
+      vAxis: { textStyle: { color: INK, fontName: FONT, fontSize: 12 } },
+    });
+    google.visualization.events.addListener(chart, "select", () => {
+      const picked = chart.getSelection()[0];
+      if (picked && picked.row !== null) window.location = "/diagnosis/" + encodeURIComponent(rows[picked.row].icd10_code);
+    });
+  });
+}
+
 // bar chart with one bar per person (doctor or technician)
 // rows   = [{id: 3, name: "Andrea Kessler", tests: 60, orders: 17}, ...]
 // series = which numbers are drawn: [{key: "tests", label: "ordered tests", colour: "#555555"}]
