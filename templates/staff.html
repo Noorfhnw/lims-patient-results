@@ -98,7 +98,7 @@
   function showDoctors() {
     const label = doctorNumber.options[doctorNumber.selectedIndex].text;
     const sorted = [...doctors].sort((a, b) => b[doctorNumber.value] - a[doctorNumber.value]);
-    drawPersonBars("chart-doctors", sorted, [{ key: doctorNumber.value, label: label, colour: "#1f5f9e" }],
+    drawPersonBars("chart-doctors", sorted, [{ key: doctorNumber.value, label: label, colour: "#111111" }],
                    "/search?doctor=");
   }
 
@@ -112,7 +112,7 @@
   getJSON({{ url_for('api_technicians')|tojson }})
     .then(data => drawPersonBars(
       "chart-technicians", data.map(technician => ({ ...technician, id: technician.technician_id })),
-      [{ key: "validated", label: "validated", colour: "#198754" }, { key: "rejected", label: "rejected", colour: "#dc3545" }],
+      [{ key: "validated", label: "validated", colour: "#111111" }, { key: "rejected", label: "rejected", colour: "#d72b39" }],
       "/search?technician="))
     .catch(error => showMessage("chart-technicians", "The chart could not be loaded: " + error.message));
 </script>
