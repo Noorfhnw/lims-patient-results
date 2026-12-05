@@ -378,3 +378,6 @@ table.cumulative { width: 100%; border-collapse: separate; border-spacing: 0; fo
 .search .search-field .open-list::before { content: ""; position: absolute; left: 11px; top: 16px;
                   border: 5px solid transparent; border-top-color: #6e6e6e; }
 .search .search-field input[type=search] { padding-right: 34px; }
+
+/* chart in a panel of the home page */
+.panel-chart    { padding: 2px 12px 8px; }

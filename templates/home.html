@@ -102,19 +102,12 @@
     </div>
   </section>
   <aside class="overview-aside">
-    <section class="panel activity-preview">
-      <header class="panel-heading"><h2>Weekly result volume</h2></header>
-      {% if weeks %}
-        {% set peak = weeks|map(attribute='count')|max %}
-        <div class="volume-graph" aria-label="Weekly validated results. Select a week to see its results.">
-          {% for w in weeks %}
-            <a href="{{ url_for('search', start=w.start, end=w.end) }}" style="--height: {{ 100 * w.count / peak }}%"
-               aria-label="Week of {{ w.start|day }}, {{ w.count }} results" title="Week of {{ w.start|day }}, {{ w.count }} results"><i></i></a>
-          {% endfor %}
-        </div>
-        <div class="volume-axis"><span>{{ weeks[0].start.strftime('%d %b') }}</span><span>{{ weeks[-1].start.strftime('%d %b %Y') }}</span></div>
-        <p class="graph-caption">Peak week <strong>{{ peak }} results</strong></p>
-      {% else %}<p class="muted">No dated measurements recorded.</p>{% endif %}
+    {# pie chart for the table beside it #}
+    <section class="panel">
+      <header class="panel-heading"><h2>{{ "Results per diagnosis" if view == "diagnoses" else "Analyses per specimen" }}</h2></header>
+      <div class="panel-chart">
+        <div id="chart-{{ view }}" class="chart"></div>
+      </div>
     </section>
     <section class="panel references-panel">
       <header class="panel-heading"><h2>Reference databases</h2></header>
@@ -143,5 +136,19 @@
 
   department.addEventListener("change", showCharts);  // another department -> load the charts again
   showCharts();
+</script>{% else %}<script>
+{% if view == "diagnoses" %}
+  // pie chart of the diagnoses, numbers from the API. A click on a slice opens the diagnosis
+  getJSON("/api/search")
+    .then(data => drawSharePie("chart-diagnoses", data.diagnoses, "/diagnosis/"))
+    .catch(error => showMessage("chart-diagnoses", "The diagram could not be loaded: " + error.message));
+{% else %}
+  // pie chart of the analyses per specimen, Jinja writes the numbers into the page
+  chartsReady.then(() => drawSharePie("chart-analyses", [
+    {% for specimen, group in analyses|groupby("sample_type") %}
+      { code: {{ (specimen or "not recorded")|tojson }}, N: {{ group|length }}, H: 0, L: 0 },
+    {% endfor %}
+  ], null));
+{% endif %}
 </script>{% endif %}
 {% endblock %}

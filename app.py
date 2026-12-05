@@ -798,22 +798,7 @@ def home():
     view = request.args.get("view", "diagnoses")
     if view not in ("diagnoses", "analyses", "activity"):
         view = "diagnoses"
-    weeks = []
-    if view != "activity":
-        counts = query("""
-            SELECT DATE_SUB(DATE(m.measurement_time), INTERVAL WEEKDAY(m.measurement_time) DAY) AS monday,
-                   COUNT(*) AS total
-            FROM measurements m JOIN results r USING (measurement_id)
-            WHERE r.validation_status = 'Validated' AND m.measurement_time IS NOT NULL
-            GROUP BY monday ORDER BY monday""")
-        if counts:
-            by_week = {w["monday"]: w["total"] for w in counts}
-            monday = counts[0]["monday"]
-            last = counts[-1]["monday"]
-            while monday <= last:
-                weeks.append(dict(start=monday, end=monday + timedelta(days=6), count=by_week.get(monday, 0)))
-                monday += timedelta(weeks=1)
-    return render_template("home.html", stats=statistics(), view=view, weeks=weeks,
+    return render_template("home.html", stats=statistics(), view=view,
                            diagnoses=all_diagnoses() if view == "diagnoses" else [],
                            departments=all_departments() if view == "activity" else [],
                            analyses=query("""SELECT a.analysis_code AS code, a.analysis_name AS name, a.sample_type,

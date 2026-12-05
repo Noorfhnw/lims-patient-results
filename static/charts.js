@@ -136,6 +136,35 @@ function drawFlagPie(id, counts) {
   });
 }
 
+// pie chart: share of every diagnosis (or analysis) in all results. Small slices become "Other".
+// A click on a slice opens address + code, for example "/diagnosis/E11"
+// rows = [{code: "E11", name: "Type 2 diabetes mellitus", N: 203, H: 95, L: 11}, ...]
+const SHARE_COLOURS = ["#333333", "#d72b39", "#777777", "#e8848c", "#a6a6a6", "#f1b9be", "#555555", "#c9c9c9", "#8c8c8c"];
+
+function drawSharePie(id, rows, address) {
+  if (rows.length === 0) return showMessage(id, "No results to show.");
+
+  showChart(id, () => {
+    const element = document.getElementById(id);
+    element.style.height = "";
+    const data = google.visualization.arrayToDataTable(
+      [["Name", "Number"], ...rows.map(r => [r.code, r.N + r.H + r.L])]);
+    const chart = new google.visualization.PieChart(element);
+    chart.draw(data, {
+      colors: SHARE_COLOURS, fontName: FONT, backgroundColor: "transparent", pieSliceBorderColor: PAPER,
+      pieSliceText: "percentage", sliceVisibilityThreshold: 0.04, pieResidueSliceLabel: "Other",
+      pieResidueSliceColor: "#dedede", chartArea: { left: 4, top: 10, right: 4, bottom: 10 },
+      legend: { position: "right", alignment: "center", textStyle: { color: INK, fontName: FONT } },
+    });
+    google.visualization.events.addListener(chart, "select", () => {
+      const picked = chart.getSelection()[0];
+      if (address && picked && picked.row !== null && rows[picked.row]) {
+        window.location = address + encodeURIComponent(rows[picked.row].code);
+      }
+    });
+  });
+}
+
 // bar chart: results per analysis or per diagnosis, split into normal, high and low.
 // A click on a bar opens its page
 // rows = [{code: "GLU", name: "Glucose", N: 9, H: 3, L: 0}, ...]
