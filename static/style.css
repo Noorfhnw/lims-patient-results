@@ -144,6 +144,9 @@ table.report .nowrap { white-space: nowrap; }
 .specimen-top .code { font-size: 1.1rem; color: var(--muted); }
 .specimen-body  { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px 24px; padding: 12px 16px; }
 .specimen-body .v { font-size: 1.05rem; }
+/* contact page: wider columns for the e-mail */
+.page-contact .specimen-body { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.page-contact .specimen-body .v { overflow-wrap: anywhere; }
 .specimen-foot  { padding: 8px 16px; border-top: 1px solid var(--line); font-size: .9rem; color: var(--muted); }
 
 /* one lab order on the patient page */

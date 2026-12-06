@@ -38,7 +38,7 @@ SHOW_TRACE = True  # show the box "Behind this page" (only the admin sees it)
 
 # for the contact page
 AUTHOR = "Noor Vinnai"
-CONTACT_EMAIL = ""
+CONTACT_EMAIL = "noor.vinnai@students.fhnw.ch"
 GITHUB_URL = "https://github.com/Noorfhnw/lims-patient-results"
 
 app = Flask(__name__)

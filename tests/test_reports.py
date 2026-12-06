@@ -243,6 +243,15 @@ class LoginTests(unittest.TestCase):
             api = client_as(None).get("/api/patients/9", auth=(username, password))
             self.assertEqual(200, api.status_code)
 
+    def test_help_about_and_contact_are_open_for_everybody(self):
+        visitor = client_as(None)
+        for path in ("/help", "/about", "/contact"):
+            self.assertEqual(200, visitor.get(path).status_code, path)
+        # the contact page says how to reach the author: by e-mail and on GitHub
+        contact = visitor.get("/contact").get_data(as_text=True)
+        self.assertIn("mailto:" + lims.CONTACT_EMAIL, contact)
+        self.assertIn(lims.GITHUB_URL + "/issues", contact)
+
 
 if __name__ == "__main__":
     unittest.main()

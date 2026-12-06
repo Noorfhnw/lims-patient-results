@@ -18,6 +18,10 @@
       <div class="v">LIMS Patient Results</div>
     </div>
     <div>
+      <div class="label-text">University</div>
+      <div class="v">FHNW University of Applied Sciences and Arts Northwestern Switzerland</div>
+    </div>
+    <div>
       <div class="label-text">Course</div>
       <div class="v">Databases, Full Stack Development</div>
     </div>
@@ -36,6 +40,22 @@
     {% endif %}
   </div>
 </section>
+
+{% if email or github %}
+<section class="block">
+  <div class="block-head">
+    <h2>Questions and errors</h2>
+  </div>
+  <div class="prose">
+    <p>
+      Do you have a question about the database or the website, or did you find an error?
+      {% if email %}Write an e-mail to <a href="mailto:{{ email }}?subject=LIMS%20Patient%20Results">{{ email }}</a>{% endif %}
+      {%- if email and github %} or {% endif %}
+      {%- if github %}{{ "open" if email else "Open" }} an <a class="out" href="{{ github }}/issues" target="_blank" rel="noopener">issue on GitHub</a>{% endif %}.
+    </p>
+  </div>
+</section>
+{% endif %}
 
 <section class="block">
   <div class="block-head">
