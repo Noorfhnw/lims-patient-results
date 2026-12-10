@@ -6,7 +6,7 @@
 
 {% block content %}
 <section class="page-head">
-  <div class="crumbs"><a href="{{ url_for('home') }}">Home</a> / Staff</div>
+  <div class="crumbs"><a href="{{ url_for('pages.home') }}">Home</a> / Staff</div>
   <h1>Doctors and technicians</h1>
   {{ parts.search_form(only=["doctor", "technician"]) }}
 </section>
@@ -37,7 +37,7 @@
         <tbody>
           {% for d in doctors %}
             <tr>
-              <td><a href="{{ url_for('search', doctor=d.doctor_id) }}">{{ d.name }}</a></td>
+              <td><a href="{{ url_for('pages.search', doctor=d.doctor_id) }}">{{ d.name }}</a></td>
               <td>{{ d.department }}</td>
               <td class="num">{{ d.patients }}</td>
               <td class="num">{{ d.orders }}</td>
@@ -49,7 +49,7 @@
       </table>
     </div>
     <p class="examples mt-3">
-      The doctors as JSON: <a href="{{ url_for('api_doctors') }}">{{ url_for('api_doctors') }}</a>
+      The doctors as JSON: <a href="{{ url_for('api.doctors') }}">{{ url_for('api.doctors') }}</a>
     </p>
   </div>
 </section>
@@ -71,7 +71,7 @@
         <tbody>
           {% for t in technicians %}
             <tr>
-              <td><a href="{{ url_for('search', technician=t.technician_id) }}">{{ t.name }}</a></td>
+              <td><a href="{{ url_for('pages.search', technician=t.technician_id) }}">{{ t.name }}</a></td>
               <td class="num">{{ t.validated }}</td>
               <td class="num">{{ t.rejected }}</td>
               <td class="num">{{ t.minutes if t.minutes is not none else "" }}</td>
@@ -83,7 +83,7 @@
     </div>
     <p class="examples mt-3">
       A technician checks every measured value and validates or rejects it. Only validated results are shown on the other pages.
-      The technicians as JSON: <a href="{{ url_for('api_technicians') }}">{{ url_for('api_technicians') }}</a>
+      The technicians as JSON: <a href="{{ url_for('api.technicians') }}">{{ url_for('api.technicians') }}</a>
     </p>
   </div>
 </section>
@@ -104,12 +104,12 @@
 
   doctorNumber.addEventListener("change", showDoctors);
 
-  getJSON({{ url_for('api_doctors')|tojson }})
+  getJSON({{ url_for('api.doctors')|tojson }})
     .then(data => { doctors = data.map(doctor => ({ ...doctor, id: doctor.doctor_id })); showDoctors(); })
     .catch(error => showMessage("chart-doctors", "The chart could not be loaded: " + error.message));
 
   // technicians: validated and rejected results
-  getJSON({{ url_for('api_technicians')|tojson }})
+  getJSON({{ url_for('api.technicians')|tojson }})
     .then(data => drawPersonBars(
       "chart-technicians", data.map(technician => ({ ...technician, id: technician.technician_id })),
       [{ key: "validated", label: "validated", colour: "#555555" }, { key: "rejected", label: "rejected", colour: "#d72b39" }],

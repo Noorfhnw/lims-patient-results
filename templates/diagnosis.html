@@ -6,7 +6,7 @@
 
 {% block content %}
 <section class="page-head">
-  <div class="crumbs"><a href="{{ url_for('home') }}">Home</a> / <a href="{{ url_for('search') }}">Results</a> / Diagnosis {{ diagnosis.icd10_code }}</div>
+  <div class="crumbs"><a href="{{ url_for('pages.home') }}">Home</a> / <a href="{{ url_for('pages.search') }}">Results</a> / Diagnosis {{ diagnosis.icd10_code }}</div>
 </section>
 
 <section class="specimen">
@@ -59,7 +59,7 @@
 {% if not user %}
 <div class="empty mt-3">
   The patients with this diagnosis are shown after a
-  <a href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">login</a>.
+  <a href="{{ url_for('auth.login', next=request.full_path.rstrip('?')) }}">login</a>.
 </div>
 {% else %}
 <!-- patients -->
@@ -79,7 +79,7 @@
           {% for p in diagnosis.patients %}
             <tr>
               <td class="mono">{{ p.patient_id }}</td>
-              <td><a href="{{ url_for('patient', patient_id=p.patient_id) }}">{{ p.last_name }}, {{ p.first_name }}</a></td>
+              <td><a href="{{ url_for('pages.patient', patient_id=p.patient_id) }}">{{ p.last_name }}, {{ p.first_name }}</a></td>
               <td>{{ p.sex or "not recorded" }}</td>
               <td class="num">{{ p.age }}</td>
               <td class="num">{{ p.orders }}</td>
@@ -99,9 +99,9 @@
       </table>
     </div>
     <p class="examples mt-3">
-      <a href="{{ url_for('search', diagnosis=diagnosis.icd10_code) }}">all results of this diagnosis</a>
+      <a href="{{ url_for('pages.search', diagnosis=diagnosis.icd10_code) }}">all results of this diagnosis</a>
       This diagnosis as JSON:
-      <a href="{{ url_for('api_diagnosis', code=diagnosis.icd10_code) }}">{{ url_for('api_diagnosis', code=diagnosis.icd10_code) }}</a>
+      <a href="{{ url_for('api.diagnosis', code=diagnosis.icd10_code) }}">{{ url_for('api.diagnosis', code=diagnosis.icd10_code) }}</a>
     </p>
   </div>
 </section>
@@ -111,7 +111,7 @@
 {% block scripts %}
 {% if summary.results %}
 <script>
-  loadCharts({{ url_for('api_diagnosis', code=diagnosis.icd10_code)|tojson }});
+  loadCharts({{ url_for('api.diagnosis', code=diagnosis.icd10_code)|tojson }});
 </script>
 {% endif %}
 {% endblock %}

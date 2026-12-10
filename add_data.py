@@ -3,9 +3,9 @@
 # diagnoses, more patients with lab orders, units, more analyses, red blood count, eGFR,
 # inpatients and the accounts for the login.
 #
-# python3 add_data.py       connects as MySQL root, like app.py --setup
-# python3 app.py --setup    afterwards, so that the web user can read the new tables
-# python3 app.py --dump     writes the new dump
+# python3 add_data.py       connects as MySQL root, like flask --app app setup
+# flask --app app setup     afterwards, so that the web user can read the new tables
+# flask --app app dump      writes the new dump
 #
 # The script can be started again, a step that is already done is skipped.
 # All patients are invented. random.seed gives the same data every time.
@@ -813,7 +813,7 @@ def main():
         raise
     finally:
         connection.close()
-    print("Next:  python3 app.py --setup   (rights of the web user on the new tables)")
+    print("Next:  flask --app app setup   (rights of the web user on the new tables)")
 
 
 if __name__ == "__main__":

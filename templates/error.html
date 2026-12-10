@@ -4,7 +4,7 @@
 
 {% block content %}
 <section class="page-head">
-  <div class="crumbs"><a href="{{ url_for('home') }}">Home</a> / Error {{ code }}</div>
+  <div class="crumbs"><a href="{{ url_for('pages.home') }}">Home</a> / Error {{ code }}</div>
   <h1>{{ "Check your search filters" if code == 400 else "This page does not exist" if code == 404 else "Something went wrong" }}</h1>
   <p>{{ message }}</p>
 </section>
@@ -16,7 +16,7 @@
   </div>
   <div>
     {{ parts.search_form() }}
-    <p class="examples">Or go back to the <a href="{{ url_for('home') }}" style="font-family: inherit">list of all patients</a>.</p>
+    <p class="examples">Or go back to the <a href="{{ url_for('pages.home') }}" style="font-family: inherit">list of all patients</a>.</p>
   </div>
 </section>
 {% endif %}

@@ -3,7 +3,7 @@
 {% block title %}{{ patient.last_name }} {{ patient.first_name }}{% endblock %}
 
 {% block content %}
-<nav class="record-path" aria-label="Breadcrumb"><a href="{{ url_for('home') }}">Workspace</a><span>/</span><a href="{{ url_for('search') }}">Result search</a><span>/</span>Patient record</nav>
+<nav class="record-path" aria-label="Breadcrumb"><a href="{{ url_for('pages.home') }}">Workspace</a><span>/</span><a href="{{ url_for('pages.search') }}">Result search</a><span>/</span>Patient record</nav>
 <header class="record-header">
   <div class="identity">
     <div><div class="record-id">Patient ID {{ patient.patient_id }}</div>
@@ -19,18 +19,18 @@
 </header>
 {% if patient.diagnoses %}
 <div class="record-diagnoses"><strong>Diagnoses</strong>{% for d in patient.diagnoses %}
-  <a href="{{ url_for('diagnosis', code=d.icd10_code) }}"><b>{{ d.icd10_code }}</b> {{ d.diagnosis }}</a>{% endfor %}</div>
+  <a href="{{ url_for('pages.diagnosis', code=d.icd10_code) }}"><b>{{ d.icd10_code }}</b> {{ d.diagnosis }}</a>{% endfor %}</div>
 {% endif %}
 
 <nav class="view-tabs record-tabs" aria-label="Patient record views">
-  {% if summary.results %}<a href="{{ url_for('patient', patient_id=patient.patient_id) }}" {% if not order_view %}aria-current="page"{% endif %}>Cumulative results</a>{% endif %}
-  <a href="{{ url_for('patient', patient_id=patient.patient_id, view='orders') }}" {% if order_view %}aria-current="page"{% endif %}>Order history</a>
-  <a class="tab-utility" href="{{ url_for('api_patient', patient_id=patient.patient_id) }}">Record JSON</a>
+  {% if summary.results %}<a href="{{ url_for('pages.patient', patient_id=patient.patient_id) }}" {% if not order_view %}aria-current="page"{% endif %}>Cumulative results</a>{% endif %}
+  <a href="{{ url_for('pages.patient', patient_id=patient.patient_id, view='orders') }}" {% if order_view %}aria-current="page"{% endif %}>Order history</a>
+  <a class="tab-utility" href="{{ url_for('api.patient', patient_id=patient.patient_id) }}">Record JSON</a>
 </nav>
 {% if not patient.orders %}
 <div class="empty mt-3">No laboratory order is stored for this patient.</div>
 {% elif not order_view %}
-<div class="record-layout" data-analysis-url="{{ url_for('analysis', code='__code__') }}" data-api="{{ url_for('api_patient', patient_id=patient.patient_id) }}">
+<div class="record-layout" data-analysis-url="{{ url_for('pages.analysis', code='__code__') }}" data-api="{{ url_for('api.patient', patient_id=patient.patient_id) }}">
   <section class="panel matrix-panel">
     <header class="panel-heading"><h2>Cumulative laboratory results</h2><span>Newest order first</span></header>
     <div class="matrix-toolbar">
@@ -46,7 +46,7 @@
             <th>Unit</th>
             {% for order in columns|reverse %}
               <th class="num">
-                <a href="{{ url_for('patient', patient_id=patient.patient_id, view='orders', _anchor='order-' ~ order.order_id) }}">{{ order.order_time|day }}</a><br>
+                <a href="{{ url_for('pages.patient', patient_id=patient.patient_id, view='orders', _anchor='order-' ~ order.order_id) }}">{{ order.order_time|day }}</a><br>
                 <span class="time">{{ order.order_time|clock }}</span>
                 {% if order.priority != "Routine" %}<br><span class="tag stat">{{ order.priority }}</span>{% endif %}
               </th>
@@ -115,9 +115,9 @@
         <div class="order-head">
           <span class="code">Order {{ order.order_id }}</span>
           <span>{{ order.order_time|minute }}</span>
-          <span>ordered by <a href="{{ url_for('search', doctor=order.doctor_id) }}">{{ order.doctor }}</a>, {{ order.department }}</span>
+          <span>ordered by <a href="{{ url_for('pages.search', doctor=order.doctor_id) }}">{{ order.doctor }}</a>, {{ order.department }}</span>
           {% for d in order.diagnoses %}
-            <span><a href="{{ url_for('diagnosis', code=d.icd10_code) }}">{{ d.icd10_code }} {{ d.diagnosis }}</a></span>
+            <span><a href="{{ url_for('pages.diagnosis', code=d.icd10_code) }}">{{ d.icd10_code }} {{ d.diagnosis }}</a></span>
           {% endfor %}
           <span>{{ order.status }}</span>
           {% if order.priority != "Routine" %}<span class="tag stat">{{ order.priority }}</span>{% endif %}
@@ -133,7 +133,7 @@
                 {% for r in order.results %}
                   <tr>
                     <td>
-                      <a href="{{ url_for('analysis', code=r.analysis_code) }}">{{ r.analysis_name }}</a>
+                      <a href="{{ url_for('pages.analysis', code=r.analysis_code) }}">{{ r.analysis_name }}</a>
                       {% if r.comment %}<div class="note">{{ r.comment }}</div>{% endif %}
                     </td>
                     <td class="num"><span class="value">{{ r.final_value }}</span> <span class="unit">{{ r.unit }}</span></td>
@@ -141,7 +141,7 @@
                     <td class="hide-narrow">{{ parts.tube(r.sample_type) }}</td>
                     <td class="mono nowrap hide-narrow">{{ r.measurement_time|minute }}</td>
                     <td class="hide-narrow">
-                      <a href="{{ url_for('search', technician=r.technician_id) }}">{{ r.technician }}</a>,
+                      <a href="{{ url_for('pages.search', technician=r.technician_id) }}">{{ r.technician }}</a>,
                       <span class="mono nowrap">{{ r.validation_time|minute }}</span>
                     </td>
                     <td>{{ parts.loinc(r.loinc_num) }}</td>
@@ -160,7 +160,7 @@
 
     <p class="examples mt-3">
       This report as JSON:
-      <a href="{{ url_for('api_patient', patient_id=patient.patient_id) }}">{{ url_for('api_patient', patient_id=patient.patient_id) }}</a>
+      <a href="{{ url_for('api.patient', patient_id=patient.patient_id) }}">{{ url_for('api.patient', patient_id=patient.patient_id) }}</a>
     </p>
   </div>
 </section>

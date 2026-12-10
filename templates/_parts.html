@@ -34,7 +34,7 @@
 
 {# search field with Go button. only = the fields the form offers, for example ["doctor", "technician"] #}
 {% macro search_form(term="", filters={}, only=None) %}
-  <form class="search" action="{{ url_for('search') }}" method="get" role="search">
+  <form class="search" action="{{ url_for('pages.search') }}" method="get" role="search">
     {% for key in ("doctor", "technician", "department", "diagnosis") if key in filters %}
       <input type="hidden" name="{{ key }}" value="{{ filters[key] }}">
     {% endfor %}
@@ -66,7 +66,7 @@
 
 {# login form. next = the page that opens after the login #}
 {% macro login_form(next="", error=None, username="") %}
-  <form class="search" action="{{ url_for('login') }}" method="post">
+  <form class="search" action="{{ url_for('auth.login') }}" method="post">
     <input type="hidden" name="next" value="{{ next }}">
     <input type="text" name="username" value="{{ username }}" placeholder="User name" aria-label="User name"
            autocomplete="username" required>

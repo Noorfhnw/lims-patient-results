@@ -13,7 +13,7 @@
       The database follows a lab order from the request of the doctor to the validated result: orders, samples,
       measurements and results of {{ stats.patients }} test patients, linked to reference data from LOINC,
       UniProt, ChEBI and ICD-10.
-      <a href="{{ url_for('about') }}">About the database</a>
+      <a href="{{ url_for('pages.about') }}">About the database</a>
     </p>
   </div>
   {% if stats.first_order and stats.last_order %}
@@ -33,13 +33,13 @@
 {% if not user %}
 <section class="lookup-panel" aria-labelledby="login-title">
   <h2 id="login-title">Log in to find patients and results</h2>
-  {{ parts.login_form(url_for('home'), None, request.cookies.get('last_user', '')) }}
+  {{ parts.login_form(url_for('pages.home'), None, request.cookies.get('last_user', '')) }}
 </section>
 {% endif %}
 
 <nav class="view-tabs" aria-label="Workspace views">
   {% for key, text in [("diagnoses","Diagnosis index"), ("analyses","Analysis catalogue"), ("activity","Result statistics")] %}
-    <a href="{{ url_for('home', view=key) }}" {% if view == key %}aria-current="page"{% endif %}>{{ text }}</a>
+    <a href="{{ url_for('pages.home', view=key) }}" {% if view == key %}aria-current="page"{% endif %}>{{ text }}</a>
   {% endfor %}
 </nav>
 
@@ -86,16 +86,16 @@
         {% if view == "diagnoses" %}
           <thead><tr><th>ICD-10</th><th>Diagnosis</th><th class="num">Patients</th><th class="num">Results</th><th class="num">Outside range</th><th class="num">Not supported by the lab</th></tr></thead>
           <tbody>{% for d in diagnoses %}<tr>
-            <td><a href="{{ url_for('diagnosis', code=d.icd10_code) }}">{{ d.icd10_code }}</a></td>
-            <td><a href="{{ url_for('diagnosis', code=d.icd10_code) }}">{{ d.diagnosis_name }}</a></td>
+            <td><a href="{{ url_for('pages.diagnosis', code=d.icd10_code) }}">{{ d.icd10_code }}</a></td>
+            <td><a href="{{ url_for('pages.diagnosis', code=d.icd10_code) }}">{{ d.diagnosis_name }}</a></td>
             <td class="num">{{ d.patients }}</td><td class="num">{{ d.results }}</td><td class="num">{{ d.outside or 0 }}</td>
             <td class="num">{{ d.not_supported }}</td>
           </tr>{% else %}<tr><td colspan="6">No diagnoses recorded.</td></tr>{% endfor %}</tbody>
         {% else %}
           <thead><tr><th>Code</th><th>Analysis</th><th>Specimen</th><th>Unit</th></tr></thead>
           <tbody>{% for a in analyses %}<tr>
-            <td><a href="{{ url_for('analysis', code=a.code) }}">{{ a.code }}</a></td>
-            <td><a href="{{ url_for('analysis', code=a.code) }}">{{ a.name }}</a></td>
+            <td><a href="{{ url_for('pages.analysis', code=a.code) }}">{{ a.code }}</a></td>
+            <td><a href="{{ url_for('pages.analysis', code=a.code) }}">{{ a.name }}</a></td>
             <td>{{ a.sample_type or "-" }}</td><td>{{ a.unit or "-" }}</td>
           </tr>{% else %}<tr><td colspan="4">No analyses recorded.</td></tr>{% endfor %}</tbody>
         {% endif %}

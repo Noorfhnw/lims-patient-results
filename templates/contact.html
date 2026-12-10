@@ -3,7 +3,7 @@
 
 {% block content %}
 <section class="page-head">
-  <div class="crumbs"><a href="{{ url_for('home') }}">Home</a> / Contact</div>
+  <div class="crumbs"><a href="{{ url_for('pages.home') }}">Home</a> / Contact</div>
   <h1>Contact</h1>
 </section>
 
@@ -63,8 +63,8 @@
   </div>
   <div class="prose">
     <p>
-      The <a href="{{ url_for('help_page') }}">help page</a> explains the search and the addresses of the
-      REST API. The <a href="{{ url_for('about') }}">about page</a> describes the database and its sources.
+      The <a href="{{ url_for('pages.help_page') }}">help page</a> explains the search and the addresses of the
+      REST API. The <a href="{{ url_for('pages.about') }}">about page</a> describes the database and its sources.
     </p>
   </div>
 </section>

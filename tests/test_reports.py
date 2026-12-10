@@ -7,11 +7,15 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import app as lims
+import pages
+import queries
+
+app = lims.create_app()
 
 
 def client_as(role):
     # a test client that is logged in with this role
-    client = lims.app.test_client()
+    client = app.test_client()
     if role:
         with client.session_transaction() as session:
             session["user"] = {"username": "test", "name": "Test user", "role": role}
@@ -35,23 +39,23 @@ class ReportLogicTests(unittest.TestCase):
             self.assertEqual("previous dump", target.read_text())
 
     def test_when_the_lab_supports_a_diagnosis(self):
-        self.assertTrue(lims.lab_supports("E11", 5, 2))  # a result outside the range
-        self.assertFalse(lims.lab_supports("E11", 5, 0))  # all normal: the diagnosis may be wrong
-        self.assertTrue(lims.lab_supports("Z00", 5, 0))  # check-up: normal values are the expected ones
-        self.assertFalse(lims.lab_supports("Z00", 5, 1))
-        self.assertIsNone(lims.lab_supports("E11", 0, 0))  # no validated result: no answer
+        self.assertTrue(queries.lab_supports("E11", 5, 2))  # a result outside the range
+        self.assertFalse(queries.lab_supports("E11", 5, 0))  # all normal: the diagnosis may be wrong
+        self.assertTrue(queries.lab_supports("Z00", 5, 0))  # check-up: normal values are the expected ones
+        self.assertFalse(queries.lab_supports("Z00", 5, 1))
+        self.assertIsNone(queries.lab_supports("E11", 0, 0))  # no validated result: no answer
 
     def test_only_finite_measurements_are_plotted(self):
         for text in ("<3", None, "NaN", "Infinity", "1e999"):
-            self.assertIsNone(lims.to_number(text))
-        self.assertEqual(0, lims.to_number("0"))
+            self.assertIsNone(queries.to_number(text))
+        self.assertEqual(0, queries.to_number("0"))
 
     def test_repeated_measurements_share_an_order_column(self):
         common = dict(analysis_code="GLU", analysis_name="Glucose", unit="mmol/L",
                       section="Chemistry", order_id=4)
         first = dict(common, result_id=1, flag="H")
         second = dict(common, result_id=2, flag="N")
-        columns, sections = lims.cumulative_report({"orders": [{"order_id": 4}], "results": [first, second]})
+        columns, sections = queries.cumulative_report({"orders": [{"order_id": 4}], "results": [first, second]})
         line, = sections["Chemistry"]
         self.assertEqual([{"order_id": 4}], columns)
         self.assertEqual([first, second], line["cells"][4])
@@ -61,11 +65,11 @@ class ReportLogicTests(unittest.TestCase):
     def test_two_diagnoses_contribute_to_their_own_groups(self):
         raw = dict(diagnoses='[{"icd10_code":"Z00","diagnosis":"Check-up"},{"icd10_code":"E11","diagnosis":"Diabetes"}]',
                    patient_id=9, analysis_code="GLU", flag="H")
-        with patch.object(lims, "query", return_value=[raw]):
-            rows = lims.report_rows("SELECT ...")
+        with patch.object(queries, "query", return_value=[raw]):
+            rows = queries.report_rows("SELECT ...")
         self.assertEqual("E11", rows[0]["icd10_code"])
-        self.assertEqual(1, lims.summary(rows)["results"])
-        self.assertEqual({"E11": 1, "Z00": 1}, {d["code"]: d["H"] for d in lims.per_diagnosis(rows)})
+        self.assertEqual(1, queries.summary(rows)["results"])
+        self.assertEqual({"E11": 1, "Z00": 1}, {d["code"]: d["H"] for d in queries.per_diagnosis(rows)})
 
     def test_invalid_filters_return_errors_before_querying(self):
         client = client_as("staff")
@@ -90,8 +94,8 @@ class DatabaseReportTests(unittest.TestCase):
         search = self.json("/api/search")
         self.assertEqual([], search["results"])
         self.assertEqual([], self.json("/api/search?field=patient")["results"])
-        with lims.app.test_request_context():
-            rows = lims.find_results()
+        with app.test_request_context():
+            rows = queries.find_results()
         expected = self.json("/api/statistics")["validated_results"]
         self.assertEqual(expected, len(rows))
         self.assertEqual(expected, len({r["result_id"] for r in rows}))
@@ -105,9 +109,13 @@ class DatabaseReportTests(unittest.TestCase):
         self.assertEqual(expected, sum(d["results"] for d in self.json("/api/doctors")))
         self.assertEqual(expected, sum(t["validated"] for t in self.json("/api/technicians")))
 
+    def test_dates_in_the_json_are_plain_text(self):
+        # 2026-08-04 09:15 and not "Tue, 04 Aug 2026 09:15:00 GMT"
+        self.assertRegex(self.json("/api/statistics")["first_order"], r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
+
     def test_diagnosis_drilldown_and_staff_refinement(self):
-        with lims.app.test_request_context():
-            rows = lims.find_results()
+        with app.test_request_context():
+            rows = queries.find_results()
         row = next(r for r in rows if r["diagnoses"])
         code = row["diagnoses"][0]["icd10_code"]
         exact = self.json("/api/search?diagnosis=" + code)
@@ -122,8 +130,8 @@ class DatabaseReportTests(unittest.TestCase):
         self.assertIn(f'name="doctor" value="{doctor}"', page)
 
     def test_pending_orders_show_the_ordered_test_count(self):
-        with lims.app.test_request_context():
-            pending = lims.query("""
+        with app.test_request_context():
+            pending = queries.query("""
                 SELECT o.patient_id, (SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.order_id) AS tests
                 FROM lab_orders o WHERE NOT EXISTS (
                   SELECT 1 FROM order_items oi JOIN measurements m USING (order_item_id)
@@ -135,9 +143,9 @@ class DatabaseReportTests(unittest.TestCase):
             self.assertNotIn("built-in method", page)
 
     def test_staff_timing_uses_only_validated_results(self):
-        with lims.app.test_request_context():
-            technicians = lims.all_technicians()
-            rows = lims.query("""SELECT r.technician_id, r.validation_time, m.measurement_time
+        with app.test_request_context():
+            technicians = queries.all_technicians()
+            rows = queries.query("""SELECT r.technician_id, r.validation_time, m.measurement_time
                                  FROM results r JOIN measurements m USING (measurement_id)
                                  WHERE r.validation_status = 'Validated'""")
         for technician in technicians:
@@ -249,8 +257,8 @@ class LoginTests(unittest.TestCase):
             self.assertEqual(200, visitor.get(path).status_code, path)
         # the contact page says how to reach the author: by e-mail and on GitHub
         contact = visitor.get("/contact").get_data(as_text=True)
-        self.assertIn("mailto:" + lims.CONTACT_EMAIL, contact)
-        self.assertIn(lims.GITHUB_URL + "/issues", contact)
+        self.assertIn("mailto:" + pages.CONTACT_EMAIL, contact)
+        self.assertIn(pages.GITHUB_URL + "/issues", contact)
 
 
 if __name__ == "__main__":
