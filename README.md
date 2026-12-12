@@ -12,7 +12,7 @@ every diagnosis to its entry in ICD-10.
 
 | Requirement of the assignment slide | My solution | Where |
 |---|---|---|
-| Flask | My whole backend is one Flask application. Flask-MySQL connects it to the database: `cur = mysql.get_db().cursor()` | `app.py` |
+| Flask | My whole backend is one Flask application, built by `create_app()`. The pages, the login and the API are three blueprints. Flask-MySQL connects it to the database: `cur = mysql.get_db().cursor()` | `app.py`, `pages.py`, `auth.py`, `api.py`, `queries.py` |
 | Home page: title | "Laboratory workspace" | `/` |
 | Home page: purpose/about text | A paragraph under the title says what the database is, what it stores and where the reference data comes from, with a link to the long text on the about page | `/`, `/about` |
 | Home page: statistics of database entries | The number of entries of the reference databases (ICD-10, LOINC, UniProt, ChEBI), the patients and results of every diagnosis, and beside the table a pie chart with the share of every diagnosis in all results. The analysis catalogue has a pie chart of the analyses per specimen. Result statistics has the charts by department and by week. | `/`, `/?view=activity` |
@@ -20,7 +20,7 @@ every diagnosis to its entry in ICD-10.
 | Result page: what was found | A table "Found" names first what the term is (patient, doctor, analysis ...), each with the link to its page | `/search/<term>` |
 | Result page: result table with search hits | Table with date, patient, analysis, result, flag, diagnosis, doctor who ordered, technician who validated, LOINC | `/search/<term>` |
 | Result page: graphics showing result statistics | Charts: reference range (pie), hits per analysis and per diagnosis (bars), patients by age and by sex (pies), hits per week (line with the peaks) | `/search/<term>` |
-| Extra: wrong diagnoses | I added a chart and a table column that count, per diagnosis, the patients whose lab values do not support the diagnosis (all results inside the range). The page of a diagnosis says it for every patient. The rule is the function `lab_supports()` in `app.py` | `/`, `/diagnosis/<code>` |
+| Extra: wrong diagnoses | I added a chart and a table column that count, per diagnosis, the patients whose lab values do not support the diagnosis (all results inside the range). The page of a diagnosis says it for every patient. The rule is the function `lab_supports()` in `queries.py` | `/`, `/diagnosis/<code>` |
 | Result page: link out to external database entries | Every LOINC number opens the entry at loinc.org | `/search/<term>` |
 | Bonus 1 (+0.5): consecutive result pages and help/about/contact pages | Home -> diagnosis -> patient -> analysis. The "?" menu in the header and the footer of every page link to help, about and contact | `/diagnosis/<code>`, `/patient/<id>`, `/analysis/<code>`, `/help`, `/about`, `/contact` |
 | Bonus 2 (+0.5): RESTful API, result page callable directly via URL | Every result page has its own address, and every page has a JSON twin | `/search/glucose`, `/api/search/glucose` |
@@ -34,7 +34,7 @@ every diagnosis to its entry in ICD-10.
 | `admin` | The same as `staff`, and the box "Behind this page" with the SQL queries of the backend and the API calls of the frontend |
 
 I keep the accounts in the table `app_users`. The database stores only the hash of a password
-(`werkzeug.security`), and Flask keeps the login in a signed cookie (`session`). In `app.py` I gave the pages that
+(`werkzeug.security`), and Flask keeps the login in a signed cookie (`session`). In `pages.py` and `api.py` I gave the pages that
 are only for users the decorator `@login_required`, and the pages that are open as statistics ask
 `names_allowed()` before they show a name.
 
@@ -71,7 +71,8 @@ names and no single results. Addresses that return persons (`/api/patients/...`,
 python3 -m pip install -r requirements.txt
 ```
 
-Import the dump into a fresh MySQL 8+ instance. The dump recreates tables inside `Laboratory_Information_Management_System`. If the root account uses a password, add `-p` to the command.
+Load the dump into MySQL (version 8 or newer). It creates the database `Laboratory_Information_Management_System`
+with all tables. If root has a password, add `-p`.
 
 ```bash
 mysql -u root < lims_dump.sql
@@ -80,7 +81,7 @@ mysql -u root < lims_dump.sql
 Create the read-only user of the web app (only the first time, as MySQL root, before the website is started):
 
 ```bash
-python3 app.py --setup
+flask --app app setup
 ```
 
 Start the website:
@@ -91,8 +92,8 @@ python3 app.py
 
 Then open <http://127.0.0.1:5002> in the browser. Stop the server with `Ctrl+C`.
 
-I wrote regression tests. They use the read-only account and compare the totals across the search, patient,
-diagnosis and staff reports. Run them after the setup:
+I wrote tests that only read the database and check that the search, the patient pages, the diagnoses and
+the staff page give the same totals. Run them after the setup:
 
 ```bash
 python3 -m unittest discover -s tests -v
@@ -102,7 +103,11 @@ python3 -m unittest discover -s tests -v
 
 | Path | Layer | What it is |
 |---|---|---|
-| `app.py` | Backend | Flask application: setup, database access with Flask-MySQL, SQL queries, the pages and the REST API |
+| `app.py` | Backend | `create_app()`: settings, database connection, blueprints, error pages. Also the commands `setup` and `dump` |
+| `pages.py` | Backend | The pages of the website (blueprint `pages`) and the date formats for the templates |
+| `queries.py` | Backend | Database access with Flask-MySQL (`query()`), all SQL queries of the website and the numbers for the charts |
+| `auth.py` | Backend | Login and roles (blueprint `auth`): the login page, `current_user()`, `names_allowed()`, the decorator `@login_required` |
+| `api.py` | Backend | REST API (blueprint `api`): all addresses under `/api` |
 | `add_data.py` | Database | My script that adds the diagnoses, more test patients and the table of units to the database (already done, the dump contains them) |
 | `templates/base.html` | Frontend | Frame of every page: head, navigation, box "Behind this page", footer |
 | `templates/_parts.html` | Frontend | Jinja macros used on several pages: search form, flag, LOINC link, ICD-10 link |
@@ -117,17 +122,17 @@ python3 -m unittest discover -s tests -v
 | `static/style.css` | Frontend | Colours and boxes (the rest is Bootstrap) |
 | `static/charts.js` | Frontend | The charts (Google Charts) and the calls to the API |
 | `static/search.js` | Frontend | The suggestions under the search field |
-| `static/patient.js` | Frontend | Synchronizes the selected analysis, measurement trend and grid filters in the patient record |
-| `lims_dump.sql` | Database | Dump of the database, written by `python3 app.py --dump` |
+| `static/patient.js` | Frontend | Patient page: the curve shows the analysis chosen in the table, and the filters of the table |
+| `lims_dump.sql` | Database | Dump of the database, written by `flask --app app dump` |
 | `DB_EER.png` | Database | EER diagram of the database |
-| `web_user.cnf` | | Login of the web user, written by `--setup` (private, not on GitHub) |
+| `instance/web_user.cnf`, `instance/demo_users.cnf` | | Login of the web user (written by `flask --app app setup`) and the demo passwords. Private, not on GitHub |
 
 ## How it works
 
 ```
-Browser (frontend)               Flask (backend, app.py)               MySQL (database)
-------------------               -----------------------               ----------------
-GET /search/glucose  ----------> search("glucose")
+Browser (frontend)               Flask (backend)                       MySQL (database)
+------------------               ---------------                       ----------------
+GET /search/glucose  ----------> search("glucose") in pages.py
                                  find_results()  -- SELECT ... -----> LIMS database
                                                  <-- rows -----------
                                  render_template("results.html", rows=...)
@@ -135,7 +140,7 @@ GET /search/glucose  ----------> search("glucose")
 <-- finished HTML page ---------
 
 charts.js:
-fetch("/api/search/glucose") --> api_search("glucose")
+fetch("/api/search/glucose") --> search("glucose") in api.py
                                  find_results()  -- SELECT ... -----> LIMS database
                                                  <-- rows -----------
                                  counts the numbers for the charts
@@ -144,9 +149,9 @@ Google Charts draws the five charts
 ```
 
 1. The browser asks Flask for an address, for example `/search/glucose`.
-2. Flask calls the function that belongs to the address (`@app.route`). The function runs the SQL query
+2. Flask calls the function that belongs to the address (`@bp.route` in `pages.py` or `api.py`). The function runs the SQL query
    with a cursor of Flask-MySQL: `cur = mysql.get_db().cursor()`, `cur.execute(sql, params)`, `cur.fetchall()`.
-   This happens in one place, the function `query()`.
+   This happens in one place, the function `query()` in `queries.py`.
 3. Flask gives the rows to a Jinja template. Jinja writes them into the HTML:
    `{{ variable }}` prints a value, `{% for %}` repeats a table row, `{% if %}` decides what is shown.
 4. The browser receives the finished HTML page with the table.
@@ -170,9 +175,9 @@ the new numbers. The page is not loaded again.
 | `/search/<term>?flag=abnormal` | Only the hits outside the reference range |
 | `/search/<term>?page=2` | Next page of the hits (25 per page) |
 | `/diagnosis/<code>` | One diagnosis: charts, its patients, link to ICD-10 |
-| `/patient/<id>` | Cumulative results for one patient, with the newest order on the left. Select an analysis for its trend, or an order date for the validation details. |
-| `/patient/29?analysis=MCV` | Open the upgraded red blood count with mean corpuscular volume selected. |
-| `/patient/<id>?view=orders` | Order history with result values, specimen information and validation details |
+| `/patient/<id>` | Cumulative report of one patient, the newest order on the left. A click on an analysis shows its curve, a click on a date shows the order |
+| `/patient/29?analysis=MCV` | The same with one analysis already chosen, here MCV |
+| `/patient/<id>?view=orders` | The orders of the patient with their results, the sample and who validated them |
 | `/analysis/<code>` | One analysis: unit with UCUM code, LOINC codes, protein or compound, charts (also a comparison of the patients over time), all results |
 | `/staff` | Search field. Doctors: who ordered how many tests. Technicians: who validated or rejected how many results, and how long a validation takes |
 | `/help`, `/about`, `/contact` | Help, about and contact |
@@ -185,8 +190,8 @@ I did this so that every result has an address that can be saved or sent.
 | Address | Returns |
 |---|---|
 | `GET /api/statistics` | Number of entries in the database |
-| `GET /api/search` | Chart statistics for all validated results. The result list is empty until a term or filter is supplied |
-| `GET /api/search?diagnosis=E11`, `GET /api/search?department=Cardiology` | Results for an exact diagnosis code or department |
+| `GET /api/search` | The numbers of the charts for all validated results. Without a term or a filter the list of results is empty |
+| `GET /api/search?diagnosis=E11`, `GET /api/search?department=Cardiology` | Results of one diagnosis or one department |
 | `GET /api/search/<term>` | Search hits with their statistics (the numbers of the five charts) |
 | `GET /api/search/<term>?flag=abnormal` | Only the hits outside the reference range |
 | `GET /api/search/<term>?start=2026-10-01&end=2026-10-31` | Only the hits of a period. Also `?doctor=3` and `?technician=2` |
@@ -202,7 +207,8 @@ I did this so that every result has an address that can be saved or sent.
 | `GET /api/patients/<id>/analyses/<code>` | The values of one analysis of one patient (the curve). 404 if the patient has no result of this analysis |
 | `GET /api/analyses/<code>` | One analysis with LOINC codes, molecules and results |
 
-An unknown patient, diagnosis or analysis returns status 404 with `{"error": "..."}`. Invalid dates, reversed date ranges and invalid staff IDs return status 400.
+An unknown patient, diagnosis or analysis returns status 404 with `{"error": "..."}`. A wrong date, a start date
+after the end date or a wrong doctor or technician ID returns status 400.
 
 Example:
 
@@ -255,14 +261,16 @@ from LOINC, UniProt and ChEBI.
 | Names of doctors and technicians in the browser | The pages show who ordered and who validated, so `report_reader` can read `doctors` and `technicians`. They are only shown after a login |
 | SQL injection through the search field | The search term is passed as a parameter (`%s`) and never pasted into the SQL text |
 | Script injection through the search term or text from the database | Jinja escapes every value it prints |
-| Password in the code | `--setup` generates the password and stores it in `web_user.cnf`. I listed this file in `.gitignore` |
+| Passwords in the code | `flask --app app setup` generates the password of the web user and stores it in `instance/web_user.cnf`, next to the demo passwords. I listed the folder `instance/` in `.gitignore` |
 
 ## Limits
 
 - I use the Flask development server. For a real website I would put a web server like Apache or Nginx in front.
-- The full chart set and Bootstrap use an internet connection. With the chart library unavailable, the reference-range chart uses local bars. The tables and search suggestions work with just the local Flask server.
+- Bootstrap and Google Charts are loaded from the internet. Without internet the tables and the search still work,
+  and the reference range chart is drawn as simple bars.
 - The login protects the pages, but the connection is not encrypted (no HTTPS). This is fine on my own computer (`127.0.0.1`), but not for a public server.
-- The box "Behind this page" shows SQL statements. I added it for the demo. It is switched off with `SHOW_TRACE = False` in `app.py`.
+- The box "Behind this page" shows SQL statements. I added it for the demo. It is switched off with `app.config["SHOW_TRACE"] = False` in `create_app()` (`app.py`).
 - The flag (normal, high, low) comes from the instrument. The database stores no reference ranges.
-- A validated result counts once in the overall total, including when its order has multiple diagnoses. Each linked diagnosis receives one count in its own group. Result and order objects expose every code in `diagnoses`. The older `icd10_code` and `diagnosis` fields give the first code in alphabetical order.
+- An order can have more than one diagnosis. Its result counts once in the total and once for every diagnosis.
+  In the JSON, `diagnoses` has all codes, `icd10_code` and `diagnosis` only the first one (in alphabetical order).
 - The unit of an analysis is now in the table `units` (`analyses.unit_id`). I kept the old text column `analyses.unit`, because my first web app (`FullStack`) reads it.
