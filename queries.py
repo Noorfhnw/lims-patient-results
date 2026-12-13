@@ -629,8 +629,7 @@ def cumulative_report(patient):
             lines[code]["outside"] = True
 
     orders_with_results = {result["order_id"] for result in patient["results"]}
-    columns = [order for order in patient["orders"] if order["order_id"] in orders_with_results]
-    columns.reverse()  # oldest order on the left
+    columns = [order for order in patient["orders"] if order["order_id"] in orders_with_results]  # newest first
 
     sections = {}
     for line in sorted(lines.values(), key=lambda line: (line["section"], line["name"])):

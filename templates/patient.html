@@ -44,7 +44,7 @@
           <tr>
             <th>Analysis</th>
             <th>Unit</th>
-            {% for order in columns|reverse %}
+            {% for order in columns %}
               <th class="num">
                 <a href="{{ url_for('pages.patient', patient_id=patient.patient_id, view='orders', _anchor='order-' ~ order.order_id) }}">{{ order.order_time|day }}</a><br>
                 <span class="time">{{ order.order_time|clock }}</span>
@@ -61,7 +61,7 @@
                   data-outside="{{ 1 if line.outside else 0 }}">
                 <th scope="row"><button type="button" aria-controls="trend-panel" aria-pressed="false">{{ line.name }}</button></th>
                 <td class="unit">{{ line.unit }}</td>
-                {% for order in columns|reverse %}
+                {% for order in columns %}
                   <td class="num">
                     {% for result in line.cells.get(order.order_id, []) %}
                       <div class="{{ 'high' if result.flag == 'H' else 'low' if result.flag == 'L' }}"
